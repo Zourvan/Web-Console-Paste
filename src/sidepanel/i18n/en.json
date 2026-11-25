@@ -42,7 +42,7 @@
   "speed.pausePunct": "Pause after punctuation",
   "speed.pauseLines": "Pause between lines",
   "speed.eta": "Estimated time",
-  "controls.send": "Send to Console",
+  "controls.send": "Send",
   "controls.sending": "Sending…",
   "controls.start": "Start",
   "controls.pause": "Pause",
