@@ -22,9 +22,9 @@ import { applyTranslations, setLanguage, t } from './i18n';
 import { recognizeImage } from './ocr';
 
 const SOCIAL_LINKS = [
-  { name: 'instagram' as const, href: 'https://instagram.com/your_username', title: 'Instagram' },
-  { name: 'linkedin' as const, href: 'https://linkedin.com/in/your_username', title: 'LinkedIn' },
-  { name: 'github' as const, href: 'https://github.com/your_username', title: 'GitHub' },
+  { name: 'instagram' as const, href: 'https://instagram.com/Nima.hydrz', title: 'Instagram' },
+  { name: 'linkedin' as const, href: 'https://www.linkedin.com/in/nima-heydarzadeh/', title: 'LinkedIn' },
+  { name: 'github' as const, href: 'https://github.com/Zourvan', title: 'GitHub' },
   { name: 'globe' as const, href: 'https://your-website.com', title: 'Website' },
 ];
 

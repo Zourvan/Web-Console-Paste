@@ -39,7 +39,10 @@ Then open `chrome://extensions` → Enable Developer Mode → **Load unpacked** 
 ```bash
 npm test
 npm run build
+npm run pack
 ```
+
+`npm run pack` builds the extension and writes `release/web-console-paste-v{version}.zip` (ready for Chrome Web Store upload).
 
 ## Install (production build)
 

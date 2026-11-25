@@ -10,6 +10,7 @@
     "prebuild": "npm run icons && npm run ocr-assets",
     "dev": "npm run icons && npm run ocr-assets && vite",
     "build": "tsc --noEmit && vite build",
+    "pack": "npm run build && node scripts/pack-extension.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "preview": "vite preview"
