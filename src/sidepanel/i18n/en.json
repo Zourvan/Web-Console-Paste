@@ -1,5 +1,5 @@
 {
-  "app.name": "Web Console Paste",
+  "app.name": "📟 Web Console Paste",
   "app.version": "v{version}",
   "status.connected": "Connected",
   "status.waiting": "Waiting for target",

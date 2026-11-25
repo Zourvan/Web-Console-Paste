@@ -5,7 +5,7 @@ const { version } = packageJson;
 
 export default defineManifest({
   manifest_version: 3,
-  name: 'Web Console Paste',
+  name: '📟 Web Console Paste',
   description:
     'Advanced text injection and console typing for web consoles, editors, and vSphere WebMKS.',
   version,
@@ -15,7 +15,7 @@ export default defineManifest({
     '128': 'src/assets/icon-128.png',
   },
   action: {
-    default_title: 'Web Console Paste',
+    default_title: '📟 Web Console Paste',
     default_icon: {
       '16': 'src/assets/icon-16.png',
       '48': 'src/assets/icon-48.png',
@@ -45,6 +45,10 @@ export default defineManifest({
     'clipboardWrite',
   ],
   host_permissions: ['<all_urls>'],
+  // Tesseract.js needs WebAssembly; MV3 blocks instantiate() without this.
+  content_security_policy: {
+    extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';",
+  },
   content_scripts: [
     {
       matches: ['<all_urls>'],

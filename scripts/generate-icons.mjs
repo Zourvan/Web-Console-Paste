@@ -1,70 +1,108 @@
-import { deflateSync } from 'node:zlib';
-import { writeFileSync, mkdirSync } from 'node:fs';
+import { writeFileSync, mkdirSync, readFileSync, unlinkSync, rmSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { execFileSync } from 'node:child_process';
+import { tmpdir, platform } from 'node:os';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const outDir = join(__dirname, '../src/assets');
 mkdirSync(outDir, { recursive: true });
 
-function crc32(buf) {
-  let c = ~0;
-  for (let i = 0; i < buf.length; i++) {
-    c ^= buf[i];
-    for (let k = 0; k < 8; k++) c = c & 1 ? (0xedb88320 ^ (c >>> 1)) : c >>> 1;
+const SIZES = [16, 48, 128];
+const EMOJI = '📟';
+const MASTER = 256;
+
+function findBrowser() {
+  if (platform() !== 'win32') return null;
+  const candidates = [
+    join(process.env['ProgramFiles(x86)'] || '', 'Microsoft\\Edge\\Application\\msedge.exe'),
+    join(process.env.ProgramFiles || '', 'Microsoft\\Edge\\Application\\msedge.exe'),
+    join(process.env.ProgramFiles || '', 'Google\\Chrome\\Application\\chrome.exe'),
+    join(process.env['ProgramFiles(x86)'] || '', 'Google\\Chrome\\Application\\chrome.exe'),
+  ];
+  return candidates.find((p) => existsSync(p)) ?? null;
+}
+
+function renderColorEmojiPng(browser, size) {
+  const work = join(tmpdir(), `wcp-emoji-icon-${process.pid}`);
+  mkdirSync(work, { recursive: true });
+  const htmlPath = join(work, 'emoji.html');
+  const shotPath = join(work, `emoji-${size}.png`);
+  const html = `<!doctype html>
+<html><head><meta charset="utf-8" />
+<style>
+html,body{margin:0;width:${size}px;height:${size}px;overflow:hidden;background:transparent}
+body{display:flex;align-items:center;justify-content:center;
+font-family:"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif;
+font-size:${Math.round(size * 0.78)}px;line-height:1}
+</style></head><body>${EMOJI}</body></html>`;
+  writeFileSync(htmlPath, html, 'utf8');
+  const fileUrl = `file:///${htmlPath.replace(/\\/g, '/')}`;
+  execFileSync(
+    browser,
+    [
+      '--headless=new',
+      '--disable-gpu',
+      '--hide-scrollbars',
+      `--window-size=${size},${size}`,
+      '--default-background-color=00000000',
+      `--screenshot=${shotPath}`,
+      fileUrl,
+    ],
+    { stdio: 'pipe' },
+  );
+  const png = readFileSync(shotPath);
+  try {
+    rmSync(work, { recursive: true, force: true });
+  } catch {
+    /* ignore cleanup errors */
   }
-  return ~c >>> 0;
+  return png;
 }
 
-function chunk(type, data) {
-  const typeBuf = Buffer.from(type);
-  const len = Buffer.alloc(4);
-  len.writeUInt32BE(data.length);
-  const crcBuf = Buffer.alloc(4);
-  crcBuf.writeUInt32BE(crc32(Buffer.concat([typeBuf, data])));
-  return Buffer.concat([len, typeBuf, data, crcBuf]);
-}
-
-function createPng(size) {
-  const rows = [];
-  for (let y = 0; y < size; y++) {
-    const row = Buffer.alloc(1 + size * 4);
-    row[0] = 0;
-    for (let x = 0; x < size; x++) {
-      const i = 1 + x * 4;
-      const cx = x - size / 2;
-      const cy = y - size / 2;
-      const r = Math.sqrt(cx * cx + cy * cy);
-      const inside = r < size * 0.42;
-      if (inside) {
-        row[i] = 0x6c;
-        row[i + 1] = 0x8c;
-        row[i + 2] = 0xff;
-        row[i + 3] = 255;
-      } else {
-        row[i] = 0x19;
-        row[i + 1] = 0x1d;
-        row[i + 2] = 0x24;
-        row[i + 3] = 255;
-      }
+function resizeWithPowerShell(srcPng, size, destPath) {
+  const srcTmp = join(tmpdir(), `wcp-src-${process.pid}-${size}.png`);
+  writeFileSync(srcTmp, srcPng);
+  const ps = `
+Add-Type -AssemblyName System.Drawing
+$src = [System.Drawing.Image]::FromFile('${srcTmp.replace(/'/g, "''")}')
+$bmp = New-Object System.Drawing.Bitmap ${size}, ${size}
+$g = [System.Drawing.Graphics]::FromImage($bmp)
+$g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+$g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::HighQuality
+$g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+$g.Clear([System.Drawing.Color]::Transparent)
+$g.DrawImage($src, 0, 0, ${size}, ${size})
+$bmp.Save('${destPath.replace(/'/g, "''")}', [System.Drawing.Imaging.ImageFormat]::Png)
+$g.Dispose(); $bmp.Dispose(); $src.Dispose()
+`;
+  try {
+    execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], {
+      stdio: 'pipe',
+    });
+  } finally {
+    try {
+      unlinkSync(srcTmp);
+    } catch {
+      /* ignore */
     }
-    rows.push(row);
   }
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(size, 0);
-  ihdr.writeUInt32BE(size, 4);
-  ihdr[8] = 8;
-  ihdr[9] = 6;
-  const idat = deflateSync(Buffer.concat(rows));
-  return Buffer.concat([
-    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
-    chunk('IHDR', ihdr),
-    chunk('IDAT', idat),
-    chunk('IEND', Buffer.alloc(0)),
-  ]);
 }
 
-for (const size of [16, 48, 128]) {
-  writeFileSync(join(outDir, `icon-${size}.png`), createPng(size));
+const browser = findBrowser();
+if (!browser) {
+  console.error('No Edge/Chrome found — cannot render color emoji icons.');
+  process.exit(1);
 }
-console.log('Icons written to src/assets');
+
+const master = renderColorEmojiPng(browser, MASTER);
+for (const size of SIZES) {
+  const dest = join(outDir, `icon-${size}.png`);
+  if (size === MASTER) {
+    writeFileSync(dest, master);
+  } else {
+    resizeWithPowerShell(master, size, dest);
+  }
+}
+
+console.log('Color emoji icons written to src/assets (📟)');
