@@ -19,6 +19,7 @@ import { TargetStatus } from './components/TargetStatus';
 import { TypingActionBar } from './components/TypingActionBar';
 import { icon } from './icons';
 import { applyTranslations, setLanguage, t } from './i18n';
+import { recognizeImage } from './ocr';
 
 const SOCIAL_LINKS = [
   { name: 'instagram' as const, href: 'https://instagram.com/your_username', title: 'Instagram' },
@@ -296,6 +297,34 @@ async function main(): Promise<void> {
     onToggleWrap: (v) => {
       settings.wordWrapOutput = v;
       void send('SAVE_SETTINGS', settings);
+    },
+    onOcr: async () => {
+      output.setOcrBusy(true, t('output.ocrRunning'));
+      try {
+        const cap = await send<{ dataUrl: string }>('CAPTURE_VISIBLE_TAB');
+        if (!cap.ok || !cap.payload?.dataUrl) {
+          throw new Error(cap.error || t('output.ocrFailed'));
+        }
+        const text = await recognizeImage(cap.payload.dataUrl, (status, progress) => {
+          const pct = Math.round(progress * 100);
+          output.setOcrBusy(true, `${status} ${pct}%`);
+        });
+        if (!text) {
+          toast(t('output.ocrEmpty'), 'info');
+          return;
+        }
+        const existing = output.getText().trim();
+        const stamp = new Date().toLocaleString();
+        const block = existing
+          ? `${existing}\n\n—— OCR ${stamp} ——\n${text}`
+          : text;
+        output.replaceText(block);
+        toast(t('output.ocrDone'), 'success');
+      } catch (err) {
+        toast(err instanceof Error ? err.message : t('output.ocrFailed'), 'error');
+      } finally {
+        output.setOcrBusy(false);
+      }
     },
   });
 

@@ -126,6 +126,19 @@ chrome.runtime.onMessage.addListener((message: IncomingMessage | { type: string;
         if (tab?.id) await session.handleReload(tab.id);
         return { ok: true };
       }
+      case 'CAPTURE_VISIBLE_TAB': {
+        const snap = session.getSnapshot();
+        let tab =
+          snap.boundTabId != null
+            ? (await chrome.tabs.get(snap.boundTabId).catch(() => null))
+            : null;
+        if (!tab) tab = await getActiveTab();
+        if (!tab?.windowId) throw new Error('No target tab to capture');
+        const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, {
+          format: 'png',
+        });
+        return { dataUrl };
+      }
       default:
         // Forward content-bound messages to active tab when needed
         if (

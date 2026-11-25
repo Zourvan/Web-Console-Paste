@@ -40,6 +40,7 @@ export type MessageType =
   | 'RESUME_CAPTURE'
   | 'CAPTURE_CHUNK'
   | 'CAPTURE_STATUS'
+  | 'CAPTURE_VISIBLE_TAB'
   | 'TAB_CHANGED'
   | 'TARGET_RELOADED'
   | 'ERROR';
@@ -90,6 +91,7 @@ export type IncomingMessage =
   | Envelope<'RESUME_CAPTURE'>
   | Envelope<'CAPTURE_CHUNK', { text: string }>
   | Envelope<'CAPTURE_STATUS', { status: OutputCaptureStatus }>
+  | Envelope<'CAPTURE_VISIBLE_TAB', { dataUrl: string }>
   | Envelope<'TAB_CHANGED', { tabId: number }>
   | Envelope<'TARGET_RELOADED'>
   | Envelope<'ERROR', { code: string; message: string }>;

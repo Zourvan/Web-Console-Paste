@@ -41,6 +41,8 @@ const PATHS = {
   import: `<path d="M12 3v12"/><path d="m8 11 4 4 4-4"/><path d="M8 5H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-4"/>`,
   chevronDown: `<path d="m6 9 6 6 6-6"/>`,
   chevronRight: `<path d="m9 18 6-6-6-6"/>`,
+  scanText: `<path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 8h8"/><path d="M7 12h10"/><path d="M7 16h6"/>`,
+  listEnd: `<path d="M16 12H3"/><path d="M16 6H3"/><path d="M10 18H3"/><path d="m16 16 5 3-5 3"/>`,
 } as const;
 
 export type IconName = keyof typeof PATHS;

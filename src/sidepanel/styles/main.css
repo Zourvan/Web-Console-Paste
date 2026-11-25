@@ -333,9 +333,101 @@ body {
   display: none !important;
 }
 
+.output-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.output-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.output-header .section-title {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.btn-ocr {
+  width: 100%;
+  justify-content: center;
+  gap: 0.45rem;
+  padding: 0.6rem 0.85rem;
+  font-weight: 650;
+}
+
+.btn-ocr.is-busy {
+  opacity: 0.75;
+  cursor: wait;
+}
+
+.output-hint {
+  margin: -0.15rem 0 0;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--text-muted);
+}
+
+.output-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.45rem;
+  padding: 0.35rem 0.4rem;
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-sm);
+  background: var(--bg-secondary);
+}
+
+.toolbar-sep {
+  width: 1px;
+  height: 1.1rem;
+  background: var(--border-primary);
+  margin: 0 0.1rem;
+}
+
+.output-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  margin-inline-start: auto;
+}
+
+.check.tight {
+  gap: 0.3rem;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.output-search {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.55rem;
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-sm);
+  background: var(--bg-primary);
+  color: var(--text-muted);
+}
+
+.output-search input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text-primary);
+  font: 12px var(--mono);
+}
+
 .output-host {
-  min-height: 220px;
-  max-height: 340px;
+  min-height: 240px;
+  max-height: min(52vh, 420px);
   overflow: auto;
   border: 1px solid var(--border-primary);
   border-radius: var(--radius-sm);
@@ -350,6 +442,16 @@ body {
 .output-host.wrap {
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+.output-empty {
+  padding: 1.25rem 0.75rem;
+  text-align: center;
+  color: var(--text-muted);
+  font-family: var(--sans, inherit);
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: normal;
 }
 
 .output-line {
