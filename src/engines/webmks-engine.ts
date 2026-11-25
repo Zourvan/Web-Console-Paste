@@ -4,6 +4,8 @@
  * Never claims support without verification.
  */
 
+import { isVsphereWebConsoleUrl } from '@/shared/vsphere';
+
 export interface WebMksHandle {
   sendKeyCodes?: (codes: number[]) => void;
   sendCAD?: () => void;
@@ -21,21 +23,14 @@ export interface WebMksDetection {
   handle: WebMksHandle | null;
 }
 
-const VSPHERE_HOST_HINTS = [
-  /\/ui\//i,
-  /vsphere/i,
-  /esxi/i,
-  /web-console/i,
-  /wmks/i,
-  /console\.html/i,
-];
-
 export function looksLikeVsphereConsole(url: string, title = ''): boolean {
-  const hay = `${url} ${title}`;
-  return VSPHERE_HOST_HINTS.some((re) => re.test(hay));
+  return isVsphereWebConsoleUrl(url, title);
 }
 
-function pickFunction(obj: Record<string, unknown>, names: string[]): ((...args: never[]) => unknown) | undefined {
+function pickFunction(
+  obj: Record<string, unknown>,
+  names: string[],
+): ((...args: never[]) => unknown) | undefined {
   for (const name of names) {
     const value = obj[name];
     if (typeof value === 'function') return value as (...args: never[]) => unknown;
@@ -43,123 +38,157 @@ function pickFunction(obj: Record<string, unknown>, names: string[]): ((...args:
   return undefined;
 }
 
-export function detectWebMksInWindow(win: Window = window): WebMksDetection {
-  const url = win.location?.href ?? '';
-  const title = win.document?.title ?? '';
-  const vsphereish = looksLikeVsphereConsole(url, title);
+function safeQuery(win: Window, selectors: string[]): Element | null {
+  for (const sel of selectors) {
+    try {
+      const el = win.document.querySelector(sel);
+      if (el) return el;
+    } catch {
+      // Invalid selector in this document — try next
+    }
+  }
+  return null;
+}
 
+function collectWmksCandidates(win: Window): unknown[] {
   const candidates: unknown[] = [];
   const w = win as unknown as Record<string, unknown>;
-
-  for (const key of ['WMKS', 'wmks', 'webmks', 'WMKSManager', '_wmks']) {
-    if (w[key]) candidates.push(w[key]);
-  }
-
-  // Common canvas-based console containers
-  const canvas = win.document?.querySelector(
-    'canvas.wmks-canvas, canvas[id*="wmks" i], canvas[class*="wmks" i], #wmksContainer canvas, .console-canvas canvas',
-  );
-
-  let handle: WebMksHandle | null = null;
-
-  for (const candidate of candidates) {
-    if (!candidate || typeof candidate !== 'object') continue;
-    const obj = candidate as Record<string, unknown>;
-
-    // WMKS.create returns instances; check factory + instance methods
-    const instance =
-      typeof obj.create === 'function'
-        ? null
-        : obj;
-
-    const target = (instance ?? obj) as Record<string, unknown>;
-    const sendInputString = pickFunction(target, [
-      'sendInputString',
-      'sendString',
-      'typeString',
-      'sendText',
-    ]);
-    const sendKeyCodes = pickFunction(target, ['sendKeyCodes', 'sendKeys', 'sendKeyCode']);
-
-    if (sendInputString || sendKeyCodes) {
-      handle = {
-        raw: candidate,
-        sendInputString: sendInputString
-          ? (text: string) => {
-              sendInputString(text as never);
-            }
-          : undefined,
-        sendKeyCodes: sendKeyCodes
-          ? (codes: number[]) => {
-              sendKeyCodes(codes as never);
-            }
-          : undefined,
-      };
-      break;
+  for (const key of ['WMKS', 'wmks', 'webmks', 'WMKSManager', '_wmks', 'wmksImpl']) {
+    try {
+      if (w[key]) candidates.push(w[key]);
+    } catch {
+      // ignore
     }
   }
+  return candidates;
+}
 
-  // Probe elements with wmks data attributes / jQuery data if present
-  if (!handle && canvas) {
-    const el = canvas as HTMLElement & { wmks?: unknown };
-    if (el.wmks && typeof el.wmks === 'object') {
-      const target = el.wmks as Record<string, unknown>;
-      const sendInputString = pickFunction(target, ['sendInputString', 'sendString']);
-      if (sendInputString) {
+export function detectWebMksInWindow(win: Window = window): WebMksDetection {
+  try {
+    const url = win.location?.href ?? '';
+    const title = win.document?.title ?? '';
+    const vsphereish = looksLikeVsphereConsole(url, title);
+
+    const candidates = collectWmksCandidates(win);
+    const canvas = safeQuery(win, [
+      'canvas.wmks-canvas',
+      '#wmksContainer canvas',
+      '.wmks canvas',
+      'canvas[id*="wmks"]',
+      'canvas[class*="wmks"]',
+      '.console-canvas canvas',
+      '#console-canvas',
+      'canvas',
+    ]);
+
+    let handle: WebMksHandle | null = null;
+
+    for (const candidate of candidates) {
+      if (!candidate || typeof candidate !== 'object') continue;
+      const obj = candidate as Record<string, unknown>;
+      const target = (typeof obj.create === 'function' ? null : obj) ?? obj;
+      const sendInputString = pickFunction(target as Record<string, unknown>, [
+        'sendInputString',
+        'sendString',
+        'typeString',
+        'sendText',
+      ]);
+      const sendKeyCodes = pickFunction(target as Record<string, unknown>, [
+        'sendKeyCodes',
+        'sendKeys',
+        'sendKeyCode',
+      ]);
+
+      if (sendInputString || sendKeyCodes) {
         handle = {
-          raw: el.wmks,
-          sendInputString: (text: string) => sendInputString(text as never),
+          raw: candidate,
+          sendInputString: sendInputString
+            ? (text: string) => {
+                sendInputString(text as never);
+              }
+            : undefined,
+          sendKeyCodes: sendKeyCodes
+            ? (codes: number[]) => {
+                sendKeyCodes(codes as never);
+              }
+            : undefined,
         };
+        break;
       }
     }
-  }
 
-  if (handle && (handle.sendInputString || handle.sendKeyCodes)) {
+    if (!handle && canvas) {
+      const el = canvas as HTMLElement & { wmks?: unknown };
+      try {
+        if (el.wmks && typeof el.wmks === 'object') {
+          const target = el.wmks as Record<string, unknown>;
+          const sendInputString = pickFunction(target, ['sendInputString', 'sendString']);
+          if (sendInputString) {
+            handle = {
+              raw: el.wmks,
+              sendInputString: (text: string) => sendInputString(text as never),
+            };
+          }
+        }
+      } catch {
+        // ignore
+      }
+    }
+
+    if (handle && (handle.sendInputString || handle.sendKeyCodes)) {
+      return {
+        detected: true,
+        verified: true,
+        canType: true,
+        canReadOutput: false,
+        needsDebugger: false,
+        details: 'WebMKS input API detected and verified',
+        handle,
+      };
+    }
+
+    if (vsphereish || canvas) {
+      return {
+        detected: true,
+        verified: false,
+        canType: false,
+        canReadOutput: false,
+        needsDebugger: true,
+        details:
+          'VMware Web Console detected — Attach Debugger, click the console, then Start',
+        handle: null,
+      };
+    }
+
     return {
-      detected: true,
-      verified: true,
-      canType: true,
+      detected: false,
+      verified: false,
+      canType: false,
       canReadOutput: false,
       needsDebugger: false,
-      details: 'WebMKS input API detected and verified',
-      handle,
+      details: 'Not a WebMKS console',
+      handle: null,
     };
-  }
-
-  if (vsphereish || canvas) {
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
     return {
-      detected: true,
+      detected: looksLikeVsphereConsole(win.location?.href ?? ''),
       verified: false,
       canType: false,
       canReadOutput: false,
       needsDebugger: true,
-      details:
-        'VMware console page detected but WebMKS send API unavailable; Debugger fallback required',
+      details: `WebMKS detection error; use Debugger fallback (${message})`,
       handle: null,
     };
   }
-
-  return {
-    detected: false,
-    verified: false,
-    canType: false,
-    canReadOutput: false,
-    needsDebugger: false,
-    details: 'Not a WebMKS console',
-    handle: null,
-  };
 }
 
-export async function sendViaWebMks(
-  handle: WebMksHandle,
-  text: string,
-): Promise<void> {
+export async function sendViaWebMks(handle: WebMksHandle, text: string): Promise<void> {
   if (handle.sendInputString) {
     handle.sendInputString(text);
     return;
   }
   if (handle.sendKeyCodes) {
-    // Best-effort: ASCII keyCodes only
     const codes: number[] = [];
     for (const ch of text) {
       if (ch === '\n') codes.push(13);

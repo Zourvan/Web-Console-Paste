@@ -259,18 +259,22 @@ export function strokeToCdpKeyEvents(stroke: KeyStroke): Array<Record<string, un
     ];
   }
 
+  const text = stroke.text ?? '';
   const base = {
     windowsVirtualKeyCode: stroke.keyCode,
+    nativeVirtualKeyCode: stroke.keyCode,
     code: stroke.code,
-    key: stroke.shift && stroke.text ? stroke.text : stroke.key,
-    text: stroke.text ?? '',
+    key: stroke.shift && text ? text : stroke.key,
+    text: text.length === 1 ? text : '',
     unmodifiedText: stroke.key,
     modifiers,
   };
 
-  return [
-    { type: 'keyDown', ...base },
-    { type: 'char', ...base },
-    { type: 'keyUp', ...base },
-  ];
+  // rawKeyDown works more reliably for canvas / WebMKS remotes than keyDown
+  const events: Array<Record<string, unknown>> = [{ type: 'rawKeyDown', ...base }];
+  if (text.length === 1 && text >= ' ') {
+    events.push({ type: 'char', ...base, text, unmodifiedText: text });
+  }
+  events.push({ type: 'keyUp', ...base });
+  return events;
 }

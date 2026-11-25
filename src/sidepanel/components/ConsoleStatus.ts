@@ -30,6 +30,7 @@ export class ConsoleStatus {
     if (typing) this.setStatus('typing');
     else if (debuggerAttached) this.setStatus('debugger_attached');
     else if (cap.canType && cap.verified) this.setStatus('connected');
+    else if (cap.needsDebugger) this.setStatus('needs_debugger');
     else if (!cap.url) this.setStatus('waiting');
     else this.setStatus('unsupported');
   }

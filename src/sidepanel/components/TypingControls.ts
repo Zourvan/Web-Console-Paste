@@ -18,6 +18,7 @@ export class TypingControls {
   readonly root: HTMLElement;
   private state: TypingSessionState = 'idle';
   private debuggerAttached = false;
+  private needsDebugger = false;
   private layout: KeyboardLayoutId;
   private handlers: TypingControlsHandlers;
 
@@ -32,9 +33,10 @@ export class TypingControls {
     this.render();
   }
 
-  setState(state: TypingSessionState, debuggerAttached: boolean): void {
+  setState(state: TypingSessionState, debuggerAttached: boolean, needsDebugger = false): void {
     this.state = state;
     this.debuggerAttached = debuggerAttached;
+    this.needsDebugger = needsDebugger;
     this.render();
   }
 
@@ -46,8 +48,14 @@ export class TypingControls {
   private render(): void {
     const running = this.state === 'running';
     const paused = this.state === 'paused';
+    const highlightAttach = this.needsDebugger && !this.debuggerAttached;
     this.root.innerHTML = `
       <h2 class="section-title">Controls</h2>
+      ${
+        highlightAttach
+          ? `<div class="editor-stats" style="color:var(--warning)">${t('hint.attachDebugger')}</div>`
+          : ''
+      }
       <label class="field">${t('layout.label')}
         <select id="layoutSelect">
           ${KEYBOARD_LAYOUTS.map(
@@ -66,9 +74,9 @@ export class TypingControls {
         <button class="btn" id="btnClear" type="button">${t('controls.clear')}</button>
       </div>
       <div class="btn-row">
-        <button class="btn" id="btnAttach" type="button" ${this.debuggerAttached ? 'disabled' : ''}>${t(
-          'controls.attachDebugger',
-        )}</button>
+        <button class="btn ${highlightAttach ? 'btn-primary' : ''}" id="btnAttach" type="button" ${
+          this.debuggerAttached ? 'disabled' : ''
+        }>${t('controls.attachDebugger')}</button>
         <button class="btn" id="btnDetach" type="button" ${this.debuggerAttached ? '' : 'disabled'}>${t(
           'controls.detachDebugger',
         )}</button>

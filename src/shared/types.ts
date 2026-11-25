@@ -8,6 +8,7 @@ export type ConnectionStatus =
   | 'connected'
   | 'waiting'
   | 'unsupported'
+  | 'needs_debugger'
   | 'debugger_attached'
   | 'typing'
   | 'capture_active'

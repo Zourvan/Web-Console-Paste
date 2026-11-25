@@ -245,36 +245,66 @@ async function main(): Promise<void> {
     const res = await send<CapabilityReport>('GET_CAPABILITY');
     capability = res.payload ?? null;
     status.updateFromCapability(capability, session.state === 'running', session.debuggerAttached);
+    controls.setState(session.state, session.debuggerAttached, Boolean(capability?.needsDebugger));
   }
 
   async function refreshSession(): Promise<void> {
     const res = await send<TypingSessionSnapshot>('GET_SESSION');
     if (res.payload) {
       session = res.payload;
-      controls.setState(session.state, session.debuggerAttached);
+      controls.setState(session.state, session.debuggerAttached, Boolean(capability?.needsDebugger));
       progress.update(session.progress);
       status.updateFromCapability(capability, session.state === 'running', session.debuggerAttached);
     }
   }
 
   async function startTyping(): Promise<void> {
+    const sendBtn = document.getElementById('btnSend') as HTMLButtonElement | null;
     const payload: StartTypingPayload = {
       text: editor.getValue(),
       speed: speed.getSettings(),
       script: settings.script,
       keyboardLayout: settings.keyboardLayout,
+      forceDebugger: Boolean(capability?.needsDebugger || session.debuggerAttached),
     };
     if (!payload.text) {
       toast('Editor is empty', 'error');
       return;
     }
-    const res = await send<{ needsConfirm?: ScriptConfirmPayload }>('START_TYPING', payload);
-    if (!res.ok) {
-      toast(res.error || t('error.generic'), 'error');
-      return;
+
+    // For vSphere: auto-attach debugger once, then type
+    if (capability?.needsDebugger && !session.debuggerAttached) {
+      toast(t('hint.attachDebugger'), 'info');
+      const attach = await send('ATTACH_DEBUGGER');
+      if (!attach.ok) {
+        toast(attach.error || t('error.generic'), 'error');
+        return;
+      }
+      await refreshSession();
+      payload.forceDebugger = true;
     }
-    if (res.payload?.needsConfirm) {
-      showScriptConfirm(res.payload.needsConfirm);
+
+    if (sendBtn) {
+      sendBtn.disabled = true;
+      sendBtn.textContent = t('controls.sending');
+    }
+
+    try {
+      const res = await send<{ needsConfirm?: ScriptConfirmPayload }>('START_TYPING', payload);
+      if (!res.ok) {
+        toast(res.error || t('error.generic'), 'error');
+        return;
+      }
+      if (res.payload?.needsConfirm) {
+        showScriptConfirm(res.payload.needsConfirm);
+      } else {
+        toast(t('controls.send'), 'success');
+      }
+    } finally {
+      if (sendBtn) {
+        sendBtn.disabled = false;
+        sendBtn.textContent = t('controls.send');
+      }
     }
   }
 
@@ -301,6 +331,7 @@ async function main(): Promise<void> {
   });
 
   // Editor toolbar
+  document.getElementById('btnSend')?.addEventListener('click', () => void startTyping());
   document.getElementById('btnUndo')?.addEventListener('click', () => editor.undo());
   document.getElementById('btnRedo')?.addEventListener('click', () => editor.redo());
   document.getElementById('btnSelectAll')?.addEventListener('click', () => editor.selectAll());
@@ -371,7 +402,7 @@ async function main(): Promise<void> {
     }
     if (message.type === 'TYPING_STATE' && message.payload) {
       session = message.payload as TypingSessionSnapshot;
-      controls.setState(session.state, session.debuggerAttached);
+      controls.setState(session.state, session.debuggerAttached, Boolean(capability?.needsDebugger));
       progress.update(session.progress);
       status.updateFromCapability(capability, session.state === 'running', session.debuggerAttached);
       if (session.error) toast(session.error, 'error');

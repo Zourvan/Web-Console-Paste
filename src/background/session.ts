@@ -12,6 +12,7 @@ import type {
   TypingSessionState,
 } from '@/shared/types';
 import { createDefaultSettings } from '@/shared/validators';
+import { isVsphereWebConsoleUrl, vsphereDebuggerCapability } from '@/shared/vsphere';
 import { getActiveTab, sendToTab } from './tab-manager';
 
 type Broadcaster = (msg: unknown) => void;
@@ -107,12 +108,24 @@ export class TypingSessionController {
         details: 'No active target',
       };
     }
+    const url = active?.url ?? '';
+    const title = active?.title ?? '';
+
+    // URL-level detection works even if the content script errors in a console frame
+    if (isVsphereWebConsoleUrl(url, title)) {
+      const res = await sendToTab<CapabilityReport>(id, { type: 'GET_CAPABILITY' });
+      if (res.ok && res.payload?.canType && res.payload.verified) {
+        return { ...res.payload, tabId: id };
+      }
+      return vsphereDebuggerCapability(id, url, title);
+    }
+
     const res = await sendToTab<CapabilityReport>(id, { type: 'GET_CAPABILITY' });
     if (!res.ok || !res.payload) {
       return {
         tabId: id,
-        url: active?.url ?? '',
-        title: active?.title ?? '',
+        url,
+        title,
         adapterId: 'none',
         canType: false,
         canReadOutput: false,
@@ -213,6 +226,7 @@ export class TypingSessionController {
         throw new Error('Debugger attachment required — attach debugger first');
       }
       this.usingDebugger = true;
+      await debuggerEngine.focusConsoleSurface();
     }
 
     const { expanded } = buildScriptText(payload.text, payload.script);

@@ -30,6 +30,18 @@
   color: #fff;
 }
 
+.send-row {
+  margin-top: 0.15rem;
+}
+
+.btn-send {
+  width: 100%;
+  padding: 0.7rem 1rem;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
 .btn-primary:hover:not(:disabled) {
   background: var(--accent-hover);
 }
@@ -124,6 +136,7 @@
 }
 
 .status-pill[data-status='waiting']::before,
+.status-pill[data-status='needs_debugger']::before,
 .status-pill[data-status='capture_paused']::before {
   background: var(--warning);
 }
