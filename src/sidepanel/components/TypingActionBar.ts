@@ -1,0 +1,75 @@
+import type { TypingSessionState } from '@/shared/types';
+import { KEYBOARD_LAYOUTS, type KeyboardLayoutId } from '@/shared/constants';
+import { icon } from '../icons';
+import { t } from '../i18n';
+
+export interface ActionHandlers {
+  onStart: () => void;
+  onPause: () => void;
+  onResume: () => void;
+  onStop: () => void;
+  onLayoutChange: (layout: KeyboardLayoutId) => void;
+}
+
+export class TypingActionBar {
+  private state: TypingSessionState = 'idle';
+  private layout: KeyboardLayoutId;
+
+  constructor(
+    private host: HTMLElement,
+    layout: KeyboardLayoutId,
+    private handlers: ActionHandlers,
+  ) {
+    this.layout = layout;
+    this.render();
+  }
+
+  setState(state: TypingSessionState): void {
+    this.state = state;
+    this.render();
+  }
+
+  setLayout(layout: KeyboardLayoutId): void {
+    this.layout = layout;
+    this.render();
+  }
+
+  private render(): void {
+    const running = this.state === 'running';
+    const paused = this.state === 'paused';
+    const startLabel = paused ? t('controls.resume') : t('controls.send');
+    const startIcon = paused ? icon('play', 14) : icon('send', 14);
+
+    this.host.innerHTML = `
+      <h2 class="section-title">${icon('send', 14)} Controls</h2>
+      <label class="field">${t('layout.label')}
+        <select id="layoutSelect">
+          ${KEYBOARD_LAYOUTS.map(
+            (id) => `<option value="${id}" ${id === this.layout ? 'selected' : ''}>${id.toUpperCase()}</option>`,
+          ).join('')}
+        </select>
+      </label>
+      <div class="action-bar">
+        <button class="btn btn-primary" id="btnStart" type="button" ${running ? 'disabled' : ''}>
+          ${startIcon} ${startLabel}
+        </button>
+        <button class="btn" id="btnPause" type="button" ${running ? '' : 'disabled'}>
+          ${icon('pause', 14)} ${t('controls.pause')}
+        </button>
+        <button class="btn btn-danger" id="btnStop" type="button" ${running || paused ? '' : 'disabled'}>
+          ${icon('square', 14)} ${t('controls.stop')}
+        </button>
+      </div>
+    `;
+
+    this.host.querySelector('#btnStart')?.addEventListener('click', () => {
+      if (paused) this.handlers.onResume();
+      else this.handlers.onStart();
+    });
+    this.host.querySelector('#btnPause')?.addEventListener('click', () => this.handlers.onPause());
+    this.host.querySelector('#btnStop')?.addEventListener('click', () => this.handlers.onStop());
+    this.host.querySelector('#layoutSelect')?.addEventListener('change', (e) => {
+      this.handlers.onLayoutChange((e.target as HTMLSelectElement).value as KeyboardLayoutId);
+    });
+  }
+}

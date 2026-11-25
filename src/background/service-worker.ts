@@ -116,6 +116,11 @@ chrome.runtime.onMessage.addListener((message: IncomingMessage | { type: string;
           Boolean((message as IncomingMessage & { type: 'CONFIRM_SCRIPT' }).payload?.confirmed),
         );
         return session.getSnapshot();
+      case 'DISPATCH_SHORTCUT': {
+        const action = String((message as { payload?: { action?: string } }).payload?.action ?? '');
+        await session.dispatchShortcut(action);
+        return { ok: true };
+      }
       case 'TARGET_RELOADED': {
         const tab = await getActiveTab();
         if (tab?.id) await session.handleReload(tab.id);

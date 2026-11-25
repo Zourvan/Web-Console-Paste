@@ -1,7 +1,7 @@
 {
   "name": "zourvan-typebridge",
   "version": "1.0.0",
-  "description": "Zourvan TypeBridge — advanced text injection & console typing for Chrome",
+  "description": "Web Console Paste — advanced text injection & console typing for Chrome",
   "private": true,
   "type": "module",
   "scripts": {

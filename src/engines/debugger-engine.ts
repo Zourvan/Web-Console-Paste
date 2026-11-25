@@ -85,8 +85,12 @@ export class DebuggerEngine {
   async dispatchStroke(stroke: KeyStroke): Promise<void> {
     if (this.attachedTabId === null) throw new Error('Debugger unavailable');
 
+    // CDP modifiers: Alt=1, Ctrl=2, Meta=4, Shift=8
     const modifiers =
-      (stroke.altGr ? 1 : 0) | (stroke.ctrl ? 2 : 0) | (stroke.meta ? 4 : 0) | (stroke.shift ? 8 : 0);
+      (stroke.alt || stroke.altGr ? 1 : 0) |
+      (stroke.ctrl ? 2 : 0) |
+      (stroke.meta ? 4 : 0) |
+      (stroke.shift ? 8 : 0);
 
     const text = stroke.text ?? '';
     const key = stroke.key;

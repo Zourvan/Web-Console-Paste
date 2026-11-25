@@ -3,73 +3,75 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Zourvan TypeBridge</title>
+    <title>Web Console Paste</title>
     <link rel="stylesheet" href="./styles/main.css" />
   </head>
   <body>
     <div id="app">
       <header class="header">
         <div class="brand">
-          <div class="brand-title" data-i18n="app.name">Zourvan TypeBridge</div>
+          <div class="brand-title" data-i18n="app.name">Web Console Paste</div>
           <div class="brand-version" id="versionLabel">v1.0.0</div>
         </div>
-        <span class="status-pill" id="connectionStatus" data-status="waiting" data-i18n="status.waiting"
-          >Waiting for target</span
-        >
+        <span class="status-pill" id="connectionStatus" data-status="waiting">Waiting</span>
         <div class="header-actions">
-          <button class="btn btn-ghost" id="btnLang" type="button" data-i18n-title="lang.toggle">EN</button>
-          <button class="btn btn-ghost" id="btnTheme" type="button" data-i18n-title="theme.toggle">◐</button>
-          <button class="btn btn-ghost" id="btnSettings" type="button" data-i18n-title="footer.settings">⚙</button>
+          <button class="btn btn-ghost btn-icon" id="btnAbout" type="button" title="About" aria-label="About"></button>
+          <button class="btn btn-ghost btn-icon" id="btnLang" type="button" title="Language" aria-label="Language">EN</button>
+          <button class="btn btn-ghost btn-icon" id="btnTheme" type="button" title="Theme" aria-label="Theme"></button>
+          <button class="btn btn-ghost btn-icon" id="btnSettings" type="button" title="Settings" aria-label="Settings"></button>
         </div>
       </header>
 
       <main class="main">
-        <section class="section">
-          <h2 class="section-title" data-i18n="target.label">Target</h2>
-          <div class="target-meta">
-            <div><strong data-i18n="target.url">URL</strong>: <span id="targetUrl">—</span></div>
-            <div><strong data-i18n="target.adapter">Adapter</strong>: <span id="targetAdapter">—</span></div>
+        <!-- MAIN VIEW -->
+        <div class="view" id="viewMain">
+          <div class="tabs" role="tablist">
+            <button class="tab" id="tabEditor" role="tab" aria-selected="true">
+              <span id="tabEditorIcon"></span>
+              <span data-i18n="tabs.editor">EDITOR</span>
+            </button>
+            <button class="tab" id="tabOutput" role="tab" aria-selected="false">
+              <span id="tabOutputIcon"></span>
+              <span data-i18n="tabs.output">OUTPUT</span>
+            </button>
           </div>
-        </section>
 
-        <div class="tabs" role="tablist">
-          <button class="tab" id="tabEditor" role="tab" aria-selected="true" data-i18n="tabs.editor">EDITOR</button>
-          <button class="tab" id="tabOutput" role="tab" aria-selected="false" data-i18n="tabs.output">OUTPUT</button>
+          <div id="panelEditor" class="panel-stack">
+            <section class="section" id="targetSection"></section>
+
+            <section class="section" id="composerPanel">
+              <div class="editor-toolbar">
+                <div class="icon-btn-row" id="editorToolbar"></div>
+                <div class="speed-bar" id="speedBar"></div>
+              </div>
+              <div class="editor-host" id="editorHost"></div>
+              <div class="editor-stats">
+                <span><span data-i18n="editor.chars">Chars</span>: <strong id="statChars">0</strong></span>
+                <span><span data-i18n="editor.words">Words</span>: <strong id="statWords">0</strong></span>
+                <span><span data-i18n="editor.lines">Lines</span>: <strong id="statLines">0</strong></span>
+              </div>
+              <div id="speedCustomHost" class="speed-custom"></div>
+              <div id="controlsSection" class="composer-block"></div>
+              <div id="progressSection" class="composer-block"></div>
+              <input id="fileImport" type="file" accept=".txt,text/plain" class="hidden" />
+            </section>
+
+            <section class="section" id="shortcutsSection"></section>
+            <section class="section" id="snippetsSection"></section>
+          </div>
+
+          <div id="panelOutput" class="hidden">
+            <section class="section" id="outputSection"></section>
+          </div>
         </div>
 
-        <div id="panelEditor">
-          <section class="section">
-            <div class="btn-row">
-              <button class="btn" id="btnPaste" type="button" data-i18n="editor.paste">Paste</button>
-              <button class="btn" id="btnImport" type="button" data-i18n="editor.import">Import TXT</button>
-              <button class="btn" id="btnUndo" type="button" data-i18n="editor.undo">Undo</button>
-              <button class="btn" id="btnRedo" type="button" data-i18n="editor.redo">Redo</button>
-              <button class="btn" id="btnSelectAll" type="button" data-i18n="editor.selectAll">Select All</button>
-              <button class="btn" id="btnClearEditor" type="button" data-i18n="editor.clear">Clear</button>
-            </div>
-            <div class="editor-host" id="editorHost"></div>
-            <div class="editor-stats">
-              <span><span data-i18n="editor.chars">Chars</span>: <strong id="statChars">0</strong></span>
-              <span><span data-i18n="editor.words">Words</span>: <strong id="statWords">0</strong></span>
-              <span><span data-i18n="editor.lines">Lines</span>: <strong id="statLines">0</strong></span>
-            </div>
-            <div class="btn-row send-row">
-              <button class="btn btn-primary btn-send" id="btnSend" type="button" data-i18n="controls.send">
-                Send to Console
-              </button>
-            </div>
-            <input id="fileImport" type="file" accept=".txt,text/plain" class="hidden" />
-          </section>
-
-          <section class="section" id="speedSection"></section>
-          <section class="section" id="scriptSection"></section>
-          <section class="section" id="controlsSection"></section>
-          <section class="section" id="progressSection"></section>
-          <section class="section" id="snippetsSection"></section>
-        </div>
-
-        <div id="panelOutput" class="hidden">
-          <section class="section" id="outputSection"></section>
+        <!-- SETTINGS VIEW (same side panel) -->
+        <div class="view hidden" id="viewSettings">
+          <div class="settings-header">
+            <button class="btn btn-ghost btn-icon" id="btnBackSettings" type="button" title="Back" aria-label="Back"></button>
+            <h1 data-i18n="footer.settings">Settings</h1>
+          </div>
+          <div id="settingsRoot"></div>
         </div>
       </main>
 
@@ -79,14 +81,27 @@
       </footer>
     </div>
 
+    <div class="modal-backdrop" id="aboutModal" role="dialog" aria-modal="true" aria-label="About">
+      <div class="modal" id="aboutModalCard">
+        <button class="btn btn-ghost btn-icon modal-close" id="btnCloseAbout" type="button" title="Close" aria-label="Close"></button>
+        <div class="about-body">
+          <div class="brand-title" data-i18n="app.name">Web Console Paste</div>
+          <div class="brand-version" id="aboutVersion">v1.0.0</div>
+          <p class="credit">
+            Nima has built it with <span class="heart" id="aboutHeart"></span>
+          </p>
+          <div class="about-divider"></div>
+          <div class="social-row" id="socialRow"></div>
+        </div>
+      </div>
+    </div>
+
     <div class="modal-backdrop" id="scriptModal">
       <div class="modal">
         <h3 data-i18n="script.confirmTitle">Confirm Script Execution</h3>
         <p id="scriptConfirmBody"></p>
         <div class="btn-row">
-          <button class="btn btn-primary" id="btnConfirmScript" type="button" data-i18n="script.confirm">
-            Confirm & Start
-          </button>
+          <button class="btn btn-primary" id="btnConfirmScript" type="button" data-i18n="script.confirm">Confirm & Start</button>
           <button class="btn" id="btnCancelScript" type="button" data-i18n="script.cancel">Cancel</button>
         </div>
       </div>

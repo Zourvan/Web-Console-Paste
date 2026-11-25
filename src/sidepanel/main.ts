@@ -4,19 +4,28 @@ import type {
   AppSettings,
   CapabilityReport,
   ScriptConfirmPayload,
-  ScriptModeSettings,
   Snippet,
   TypingSessionSnapshot,
 } from '@/shared/types';
 import { createDefaultSettings } from '@/shared/validators';
-import { ConsoleStatus } from './components/ConsoleStatus';
 import { SidePanelEditor } from './components/Editor';
+import { KeyboardShortcuts, type ShortcutAction } from './components/KeyboardShortcuts';
 import { OutputPanel } from './components/OutputPanel';
 import { ProgressBar } from './components/ProgressBar';
+import { SettingsView } from './components/SettingsView';
 import { SnippetManager } from './components/SnippetManager';
-import { SpeedControl } from './components/SpeedControl';
-import { TypingControls } from './components/TypingControls';
+import { SpeedSelector } from './components/SpeedSelector';
+import { TargetStatus } from './components/TargetStatus';
+import { TypingActionBar } from './components/TypingActionBar';
+import { icon } from './icons';
 import { applyTranslations, setLanguage, t } from './i18n';
+
+const SOCIAL_LINKS = [
+  { name: 'instagram' as const, href: 'https://instagram.com/your_username', title: 'Instagram' },
+  { name: 'linkedin' as const, href: 'https://linkedin.com/in/your_username', title: 'LinkedIn' },
+  { name: 'github' as const, href: 'https://github.com/your_username', title: 'GitHub' },
+  { name: 'globe' as const, href: 'https://your-website.com', title: 'Website' },
+];
 
 async function send<T = unknown>(
   type: string,
@@ -62,28 +71,61 @@ async function copyText(text: string): Promise<boolean> {
   }
 }
 
-function renderScriptSection(host: HTMLElement, script: ScriptModeSettings, onChange: (s: ScriptModeSettings) => void): void {
+function showView(which: 'main' | 'settings'): void {
+  document.getElementById('viewMain')!.classList.toggle('hidden', which !== 'main');
+  document.getElementById('viewSettings')!.classList.toggle('hidden', which !== 'settings');
+}
+
+function openAbout(): void {
+  document.getElementById('aboutModal')!.classList.add('open');
+}
+
+function closeAbout(): void {
+  document.getElementById('aboutModal')!.classList.remove('open');
+}
+
+function wireHeaderIcons(): void {
+  document.getElementById('btnAbout')!.innerHTML = icon('info', 16);
+  document.getElementById('btnTheme')!.innerHTML = icon(
+    document.documentElement.dataset.theme === 'light' ? 'sun' : 'moon',
+    16,
+  );
+  document.getElementById('btnSettings')!.innerHTML = icon('settings', 16);
+  document.getElementById('btnBackSettings')!.innerHTML = icon('arrowLeft', 16);
+  document.getElementById('btnCloseAbout')!.innerHTML = icon('x', 16);
+  document.getElementById('aboutHeart')!.innerHTML = icon('heart', 16);
+  document.getElementById('tabEditorIcon')!.innerHTML = icon('fileText', 14);
+  document.getElementById('tabOutputIcon')!.innerHTML = icon('terminal', 14);
+
+  const social = document.getElementById('socialRow')!;
+  social.innerHTML = SOCIAL_LINKS.map(
+    (l) =>
+      `<a class="btn btn-ghost btn-icon" href="${l.href}" target="_blank" rel="noopener noreferrer" title="${l.title}" aria-label="${l.title}">${icon(l.name, 18)}</a>`,
+  ).join('');
+}
+
+function renderEditorToolbar(
+  host: HTMLElement,
+  handlers: {
+    paste: () => void;
+    copy: () => void;
+    selectAll: () => void;
+    clear: () => void;
+    importFile: () => void;
+  },
+): void {
   host.innerHTML = `
-    <h2 class="section-title">${t('script.title')}</h2>
-    <label class="check"><input id="scriptEnabled" type="checkbox" ${script.enabled ? 'checked' : ''}/> ${t('script.enable')}</label>
-    <label class="check"><input id="scriptEnter" type="checkbox" ${script.sendEnterAfterEachLine ? 'checked' : ''}/> ${t('script.autoEnter')}</label>
-    <label class="check"><input id="scriptFinalEnter" type="checkbox" ${script.sendEnterAfterFinalLine ? 'checked' : ''}/> ${t('script.finalEnter')}</label>
-    <div class="grid-2">
-      <label class="field">Line delay (ms)<input id="scriptLineDelay" type="number" min="0" value="${script.delayBetweenLinesMs}"/></label>
-      <label class="field">Command delay (ms)<input id="scriptCmdDelay" type="number" min="0" value="${script.delayBetweenCommandsMs}"/></label>
-    </div>
+    <button class="btn btn-ghost btn-icon" id="tbPaste" type="button" title="${t('editor.paste')}" aria-label="${t('editor.paste')}">${icon('clipboardPaste', 16)}</button>
+    <button class="btn btn-ghost btn-icon" id="tbCopy" type="button" title="${t('editor.copy')}" aria-label="${t('editor.copy')}">${icon('copy', 16)}</button>
+    <button class="btn btn-ghost btn-icon" id="tbSelect" type="button" title="${t('editor.selectAll')}" aria-label="${t('editor.selectAll')}">${icon('fileText', 16)}</button>
+    <button class="btn btn-ghost btn-icon" id="tbClear" type="button" title="${t('editor.clear')}" aria-label="${t('editor.clear')}">${icon('trash', 16)}</button>
+    <button class="btn btn-ghost btn-icon" id="tbImport" type="button" title="${t('editor.import')}" aria-label="${t('editor.import')}">${icon('import', 16)}</button>
   `;
-  const sync = () => {
-    onChange({
-      enabled: (host.querySelector('#scriptEnabled') as HTMLInputElement).checked,
-      sendEnterAfterEachLine: (host.querySelector('#scriptEnter') as HTMLInputElement).checked,
-      sendEnterAfterFinalLine: (host.querySelector('#scriptFinalEnter') as HTMLInputElement).checked,
-      delayBetweenLinesMs: Number((host.querySelector('#scriptLineDelay') as HTMLInputElement).value),
-      delayBetweenCommandsMs: Number((host.querySelector('#scriptCmdDelay') as HTMLInputElement).value),
-      sendLineBreakWithoutEnter: script.sendLineBreakWithoutEnter,
-    });
-  };
-  host.querySelectorAll('input').forEach((el) => el.addEventListener('change', sync));
+  host.querySelector('#tbPaste')?.addEventListener('click', handlers.paste);
+  host.querySelector('#tbCopy')?.addEventListener('click', handlers.copy);
+  host.querySelector('#tbSelect')?.addEventListener('click', handlers.selectAll);
+  host.querySelector('#tbClear')?.addEventListener('click', handlers.clear);
+  host.querySelector('#tbImport')?.addEventListener('click', handlers.importFile);
 }
 
 async function main(): Promise<void> {
@@ -95,9 +137,12 @@ async function main(): Promise<void> {
   document.documentElement.style.setProperty('--editor-font-size', `${settings.editorFontSize}px`);
   document.documentElement.style.setProperty('--editor-font-family', settings.editorFontFamily);
   applyTranslations();
+  wireHeaderIcons();
 
   document.getElementById('versionLabel')!.textContent = t('app.version', { version: EXTENSION_VERSION });
+  document.getElementById('aboutVersion')!.textContent = t('app.version', { version: EXTENSION_VERSION });
   document.getElementById('footerVersion')!.textContent = EXTENSION_VERSION;
+  (document.getElementById('btnLang') as HTMLButtonElement).textContent = settings.language.toUpperCase();
 
   let capability: CapabilityReport | null = null;
   let session: TypingSessionSnapshot = {
@@ -107,12 +152,6 @@ async function main(): Promise<void> {
     debuggerAttached: false,
   };
 
-  const status = new ConsoleStatus(
-    document.getElementById('connectionStatus')!,
-    document.getElementById('targetUrl')!,
-    document.getElementById('targetAdapter')!,
-  );
-
   const editor = new SidePanelEditor(
     document.getElementById('editorHost')!,
     (text) => {
@@ -121,16 +160,15 @@ async function main(): Promise<void> {
       document.getElementById('statWords')!.textContent = String(stats.words);
       document.getElementById('statLines')!.textContent = String(stats.lines);
       speed.setText(text);
-      // light syntax hint
       const trimmed = text.trim();
-      if (trimmed.startsWith('{') || trimmed.startsWith('[')) editor.setSyntax('json');
-      else editor.setSyntax('plain');
+      editor.setSyntax(trimmed.startsWith('{') || trimmed.startsWith('[') ? 'json' : 'plain');
     },
     t('editor.placeholder'),
   );
 
-  const speed = new SpeedControl(
-    document.getElementById('speedSection')!,
+  const speed = new SpeedSelector(
+    document.getElementById('speedBar')!,
+    document.getElementById('speedCustomHost')!,
     settings.speed,
     (s) => {
       settings.speed = s;
@@ -138,58 +176,78 @@ async function main(): Promise<void> {
     },
   );
 
-  renderScriptSection(document.getElementById('scriptSection')!, settings.script, (s) => {
-    settings.script = s;
-    void send('SAVE_SETTINGS', settings);
-  });
-
   const progress = new ProgressBar(document.getElementById('progressSection')!);
 
-  const controls = new TypingControls(document.getElementById('controlsSection')!, settings.keyboardLayout, {
-    onStart: () => void startTyping(),
-    onPause: () => void send('PAUSE_TYPING'),
-    onResume: () => void send('RESUME_TYPING'),
-    onStop: () => void send('STOP_TYPING'),
-    onRestart: () => {
-      if (!confirm(t('confirm.restart'))) return;
-      void send('RESTART_TYPING');
-    },
-    onClear: () => {
-      if (!confirm(t('confirm.clearEditor'))) return;
-      editor.clear();
-    },
-    onAttachDebugger: async () => {
+  const target = new TargetStatus(
+    document.getElementById('targetSection')!,
+    document.getElementById('connectionStatus')!,
+    () => void refreshCapability(),
+    async () => {
       const res = await send('ATTACH_DEBUGGER');
       if (!res.ok) toast(res.error || t('error.generic'), 'error');
       else toast(t('status.debugger_attached'), 'success');
       await refreshSession();
+      await refreshCapability();
     },
-    onDetachDebugger: async () => {
+    async () => {
       await send('DETACH_DEBUGGER');
       await refreshSession();
+      await refreshCapability();
     },
-    onLayoutChange: (layout) => {
-      settings.keyboardLayout = layout;
-      void send('SAVE_SETTINGS', settings);
+  );
+
+  const actions = new TypingActionBar(
+    document.getElementById('controlsSection')!,
+    settings.keyboardLayout,
+    {
+      onStart: () => void startTyping({ sendEnter: true }),
+      onPause: () => void send('PAUSE_TYPING'),
+      onResume: () => void send('RESUME_TYPING'),
+      onStop: () => void send('STOP_TYPING'),
+      onLayoutChange: (layout) => {
+        settings.keyboardLayout = layout;
+        void send('SAVE_SETTINGS', settings);
+      },
     },
-  });
+  );
+
+  const shortcuts = new KeyboardShortcuts(
+    document.getElementById('shortcutsSection')!,
+    (action) => void runShortcut(action),
+  );
 
   const snippets = new SnippetManager(
     document.getElementById('snippetsSection')!,
     (list) => void send('SAVE_SNIPPETS', list),
     (content) => editor.setValue(content),
   );
-
   const snipRes = await send<Snippet[]>('GET_SNIPPETS');
   snippets.setSnippets(snipRes.payload ?? []);
+
+  const settingsView = new SettingsView(
+    document.getElementById('settingsRoot')!,
+    settings,
+    (next) => {
+      settings = next;
+      void send('SAVE_SETTINGS', settings);
+      setLanguage(settings.language);
+      document.documentElement.dataset.theme = settings.theme;
+      applyTranslations();
+      wireHeaderIcons();
+      (document.getElementById('btnLang') as HTMLButtonElement).textContent =
+        settings.language.toUpperCase();
+      speed.setSettings(settings.speed);
+      actions.setLayout(settings.keyboardLayout);
+      renderEditorToolbar(document.getElementById('editorToolbar')!, toolbarHandlers);
+    },
+  );
 
   const output = new OutputPanel(document.getElementById('outputSection')!, {
     onStartCapture: async () => {
       const res = await send<{ status: string; reason?: string }>('START_CAPTURE');
-      const payload = res.payload;
-      if (!res.ok || payload?.status === 'unsupported') {
+      if (!res.ok || res.payload?.status === 'unsupported') {
         output.setStatus('unsupported');
-        toast(payload?.reason || res.error || t('status.capture_unsupported'), 'error');
+        toast(res.payload?.reason || res.error || t('status.capture_unsupported'), 'error');
         return;
       }
       output.setStatus('active');
@@ -207,19 +265,19 @@ async function main(): Promise<void> {
       output.setStatus('idle');
     },
     onCopyAll: async () => {
-      const ok = await copyText(output.getText());
-      toast(ok ? 'Copied' : 'Clipboard permission denied', ok ? 'success' : 'error');
+      toast((await copyText(output.getText())) ? 'Copied' : 'Clipboard failed', 'success');
     },
     onCopySelection: async () => {
       const sel = output.getSelection() || window.getSelection()?.toString() || '';
-      const ok = await copyText(sel);
-      toast(ok ? 'Copied selection' : 'Nothing selected / clipboard failed', ok ? 'success' : 'error');
+      toast((await copyText(sel)) ? 'Copied' : 'Clipboard failed', 'success');
     },
     onCopyLastN: async () => {
       const n = Number(prompt('N lines', '50') || '50');
       const lines = output.getText().split(/\r\n|\r|\n/);
-      const ok = await copyText(lines.slice(Math.max(0, lines.length - n)).join('\n'));
-      toast(ok ? 'Copied' : 'Clipboard failed', ok ? 'success' : 'error');
+      toast(
+        (await copyText(lines.slice(Math.max(0, lines.length - n)).join('\n'))) ? 'Copied' : 'Failed',
+        'success',
+      );
     },
     onDownload: () => {
       const blob = new Blob([output.getText()], { type: 'text/plain' });
@@ -241,38 +299,68 @@ async function main(): Promise<void> {
     },
   });
 
+  const toolbarHandlers = {
+    paste: async () => {
+      try {
+        editor.setValue(editor.getValue() + (await navigator.clipboard.readText()));
+      } catch {
+        toast('Clipboard read denied', 'error');
+      }
+    },
+    copy: async () => {
+      toast((await copyText(editor.getValue())) ? 'Copied' : 'Clipboard failed', 'success');
+    },
+    selectAll: () => editor.selectAll(),
+    clear: () => {
+      if (confirm(t('confirm.clearEditor'))) editor.clear();
+    },
+    importFile: () => (document.getElementById('fileImport') as HTMLInputElement).click(),
+  };
+  renderEditorToolbar(document.getElementById('editorToolbar')!, toolbarHandlers);
+
   async function refreshCapability(): Promise<void> {
     const res = await send<CapabilityReport>('GET_CAPABILITY');
     capability = res.payload ?? null;
-    status.updateFromCapability(capability, session.state === 'running', session.debuggerAttached);
-    controls.setState(session.state, session.debuggerAttached, Boolean(capability?.needsDebugger));
+    target.update(capability, session.state === 'running', session.debuggerAttached);
+    shortcuts.setCapability(capability);
   }
 
   async function refreshSession(): Promise<void> {
     const res = await send<TypingSessionSnapshot>('GET_SESSION');
     if (res.payload) {
       session = res.payload;
-      controls.setState(session.state, session.debuggerAttached, Boolean(capability?.needsDebugger));
+      actions.setState(session.state);
       progress.update(session.progress);
-      status.updateFromCapability(capability, session.state === 'running', session.debuggerAttached);
+      target.update(capability, session.state === 'running', session.debuggerAttached);
     }
   }
 
-  async function startTyping(): Promise<void> {
-    const sendBtn = document.getElementById('btnSend') as HTMLButtonElement | null;
+  async function startTyping(options: { sendEnter?: boolean } = {}): Promise<void> {
+    let text = editor.getValue();
+    // Start/Send: append Enter so the console executes the command
+    if (options.sendEnter && text.length > 0 && !text.endsWith('\n') && !text.endsWith('\r')) {
+      text += '\n';
+    }
     const payload: StartTypingPayload = {
-      text: editor.getValue(),
+      text,
       speed: speed.getSettings(),
-      script: settings.script,
+      script: options.sendEnter
+        ? {
+            ...settings.script,
+            enabled: false,
+            sendEnterAfterEachLine: false,
+            sendEnterAfterFinalLine: false,
+          }
+        : settings.script,
       keyboardLayout: settings.keyboardLayout,
       forceDebugger: Boolean(capability?.needsDebugger || session.debuggerAttached),
+      scriptConfirmed: true,
     };
     if (!payload.text) {
       toast('Editor is empty', 'error');
       return;
     }
 
-    // For vSphere: auto-attach debugger once, then type
     if (capability?.needsDebugger && !session.debuggerAttached) {
       toast(t('hint.attachDebugger'), 'info');
       const attach = await send('ATTACH_DEBUGGER');
@@ -284,28 +372,27 @@ async function main(): Promise<void> {
       payload.forceDebugger = true;
     }
 
-    if (sendBtn) {
-      sendBtn.disabled = true;
-      sendBtn.textContent = t('controls.sending');
+    const res = await send('START_TYPING', payload);
+    if (!res.ok) {
+      toast(res.error || t('error.generic'), 'error');
+      return;
     }
+    toast(t('controls.start'), 'success');
+  }
 
-    try {
-      const res = await send<{ needsConfirm?: ScriptConfirmPayload }>('START_TYPING', payload);
-      if (!res.ok) {
-        toast(res.error || t('error.generic'), 'error');
-        return;
-      }
-      if (res.payload?.needsConfirm) {
-        showScriptConfirm(res.payload.needsConfirm);
-      } else {
-        toast(t('controls.send'), 'success');
-      }
-    } finally {
-      if (sendBtn) {
-        sendBtn.disabled = false;
-        sendBtn.textContent = t('controls.send');
-      }
+  async function runShortcut(action: ShortcutAction): Promise<void> {
+    if (!capability || (!capability.canType && !capability.needsDebugger)) {
+      toast(t('status.unsupported'), 'error');
+      return;
     }
+    // Local editor shortcuts that don't need console
+    if (action === 'copy' && !capability.needsDebugger && capability.adapterId === 'none') {
+      await copyText(editor.getValue());
+      return;
+    }
+    const res = await send('DISPATCH_SHORTCUT', { action });
+    if (!res.ok) toast(res.error || t('error.generic'), 'error');
+    else toast(t('shortcuts.sent'), 'success');
   }
 
   function showScriptConfirm(payload: ScriptConfirmPayload): void {
@@ -330,24 +417,7 @@ async function main(): Promise<void> {
     await send('CONFIRM_SCRIPT', { confirmed: false });
   });
 
-  // Editor toolbar
-  document.getElementById('btnSend')?.addEventListener('click', () => void startTyping());
-  document.getElementById('btnUndo')?.addEventListener('click', () => editor.undo());
-  document.getElementById('btnRedo')?.addEventListener('click', () => editor.redo());
-  document.getElementById('btnSelectAll')?.addEventListener('click', () => editor.selectAll());
-  document.getElementById('btnClearEditor')?.addEventListener('click', () => {
-    if (confirm(t('confirm.clearEditor'))) editor.clear();
-  });
-  document.getElementById('btnPaste')?.addEventListener('click', async () => {
-    try {
-      const text = await navigator.clipboard.readText();
-      editor.setValue(editor.getValue() + text);
-    } catch {
-      toast('Clipboard read denied', 'error');
-    }
-  });
   const fileImport = document.getElementById('fileImport') as HTMLInputElement;
-  document.getElementById('btnImport')?.addEventListener('click', () => fileImport.click());
   fileImport.addEventListener('change', async () => {
     const f = fileImport.files?.[0];
     if (!f) return;
@@ -355,7 +425,6 @@ async function main(): Promise<void> {
     fileImport.value = '';
   });
 
-  // Tabs
   const tabEditor = document.getElementById('tabEditor')!;
   const tabOutput = document.getElementById('tabOutput')!;
   tabEditor.addEventListener('click', () => {
@@ -372,12 +441,21 @@ async function main(): Promise<void> {
   });
 
   document.getElementById('btnSettings')?.addEventListener('click', () => {
-    chrome.runtime.openOptionsPage();
+    settingsView.setSettings(settings);
+    showView('settings');
+  });
+  document.getElementById('btnBackSettings')?.addEventListener('click', () => showView('main'));
+
+  document.getElementById('btnAbout')?.addEventListener('click', openAbout);
+  document.getElementById('btnCloseAbout')?.addEventListener('click', closeAbout);
+  document.getElementById('aboutModal')?.addEventListener('click', (e) => {
+    if (e.target === document.getElementById('aboutModal')) closeAbout();
   });
 
   document.getElementById('btnTheme')?.addEventListener('click', () => {
     settings.theme = settings.theme === 'dark' ? 'light' : 'dark';
     document.documentElement.dataset.theme = settings.theme;
+    wireHeaderIcons();
     void send('SAVE_SETTINGS', settings);
   });
 
@@ -385,16 +463,16 @@ async function main(): Promise<void> {
     settings.language = settings.language === 'en' ? 'fa' : 'en';
     setLanguage(settings.language);
     applyTranslations();
-    (document.getElementById('btnLang') as HTMLButtonElement).textContent = settings.language.toUpperCase();
+    wireHeaderIcons();
+    (document.getElementById('btnLang') as HTMLButtonElement).textContent =
+      settings.language.toUpperCase();
     speed.setSettings(settings.speed);
-    renderScriptSection(document.getElementById('scriptSection')!, settings.script, (s) => {
-      settings.script = s;
-      void send('SAVE_SETTINGS', settings);
-    });
-    controls.setLayout(settings.keyboardLayout);
+    actions.setLayout(settings.keyboardLayout);
+    renderEditorToolbar(document.getElementById('editorToolbar')!, toolbarHandlers);
+    shortcuts.setCapability(capability);
+    target.update(capability, session.state === 'running', session.debuggerAttached);
     void send('SAVE_SETTINGS', settings);
   });
-  (document.getElementById('btnLang') as HTMLButtonElement).textContent = settings.language.toUpperCase();
 
   chrome.runtime.onMessage.addListener((message: IncomingMessage | { type: string; payload?: unknown }) => {
     if (message.type === 'TYPING_PROGRESS' && message.payload) {
@@ -402,30 +480,28 @@ async function main(): Promise<void> {
     }
     if (message.type === 'TYPING_STATE' && message.payload) {
       session = message.payload as TypingSessionSnapshot;
-      controls.setState(session.state, session.debuggerAttached, Boolean(capability?.needsDebugger));
+      actions.setState(session.state);
       progress.update(session.progress);
-      status.updateFromCapability(capability, session.state === 'running', session.debuggerAttached);
+      target.update(capability, session.state === 'running', session.debuggerAttached);
       if (session.error) toast(session.error, 'error');
     }
-    if (message.type === 'SCRIPT_CONFIRM_REQUIRED' && message.payload) {
-      showScriptConfirm(message.payload as ScriptConfirmPayload);
-    }
+    // Script confirm modal disabled — typing starts immediately on Send/Start
     if (message.type === 'CAPTURE_CHUNK' && (message as { payload?: { text: string } }).payload?.text) {
       output.appendText((message as { payload: { text: string } }).payload.text);
     }
     if (message.type === 'ERROR' && (message as { payload?: { message: string } }).payload?.message) {
       toast((message as { payload: { message: string } }).payload.message, 'error');
     }
-    if (message.type === 'TAB_CHANGED') {
-      void refreshCapability();
-    }
-    if (message.type === 'COMMAND_START_TYPING') {
-      void startTyping();
-    }
+    if (message.type === 'TAB_CHANGED') void refreshCapability();
+    if (message.type === 'COMMAND_START_TYPING') void startTyping({ sendEnter: true });
   });
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      if (document.getElementById('aboutModal')!.classList.contains('open')) {
+        closeAbout();
+        return;
+      }
       void send('STOP_TYPING');
     }
   });

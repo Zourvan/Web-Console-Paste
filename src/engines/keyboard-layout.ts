@@ -6,6 +6,7 @@ export interface KeyStroke {
   keyCode: number;
   text?: string;
   shift?: boolean;
+  alt?: boolean;
   altGr?: boolean;
   ctrl?: boolean;
   meta?: boolean;
@@ -243,7 +244,7 @@ export function findUnsupportedChars(
 
 export function strokeToCdpKeyEvents(stroke: KeyStroke): Array<Record<string, unknown>> {
   const modifiers =
-    (stroke.altGr ? 1 /* Alt */ : 0) |
+    (stroke.alt || stroke.altGr ? 1 /* Alt */ : 0) |
     (stroke.ctrl ? 2 : 0) |
     (stroke.meta ? 4 : 0) |
     (stroke.shift ? 8 : 0);

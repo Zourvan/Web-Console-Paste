@@ -1,5 +1,9 @@
 import { debuggerEngine } from '@/engines/debugger-engine';
-import { findUnsupportedChars, mapCharToStroke } from '@/engines/keyboard-layout';
+import {
+  findUnsupportedChars,
+  mapCharToStroke,
+  type KeyStroke,
+} from '@/engines/keyboard-layout';
 import { buildScriptConfirmPayload, buildScriptText } from '@/engines/script-engine';
 import { TypingEngine } from '@/engines/typing-engine';
 import type { StartTypingPayload } from '@/shared/messages';
@@ -16,6 +20,45 @@ import { isVsphereWebConsoleUrl, vsphereDebuggerCapability } from '@/shared/vsph
 import { getActiveTab, sendToTab } from './tab-manager';
 
 type Broadcaster = (msg: unknown) => void;
+
+function shortcutToStrokes(action: string): KeyStroke[] {
+  switch (action) {
+    case 'enter':
+      return [{ key: 'Enter', code: 'Enter', keyCode: 13, text: '\r' }];
+    case 'shiftEnter':
+      return [{ key: 'Enter', code: 'Enter', keyCode: 13, text: '\r', shift: true }];
+    case 'tab':
+      return [{ key: 'Tab', code: 'Tab', keyCode: 9, text: '\t' }];
+    case 'escape':
+      return [{ key: 'Escape', code: 'Escape', keyCode: 27 }];
+    case 'backspace':
+      return [{ key: 'Backspace', code: 'Backspace', keyCode: 8 }];
+    case 'interrupt':
+    case 'copy':
+      return [{ key: 'c', code: 'KeyC', keyCode: 67, text: 'c', ctrl: true }];
+    case 'paste':
+      return [{ key: 'v', code: 'KeyV', keyCode: 86, text: 'v', ctrl: true }];
+    case 'selectAll':
+      return [{ key: 'a', code: 'KeyA', keyCode: 65, text: 'a', ctrl: true }];
+    case 'clearLine':
+      return [{ key: 'u', code: 'KeyU', keyCode: 85, text: 'u', ctrl: true }];
+    case 'eof':
+      return [{ key: 'd', code: 'KeyD', keyCode: 68, text: 'd', ctrl: true }];
+    case 'suspend':
+      return [{ key: 'z', code: 'KeyZ', keyCode: 90, text: 'z', ctrl: true }];
+    case 'clearScreen':
+      return [{ key: 'l', code: 'KeyL', keyCode: 76, text: 'l', ctrl: true }];
+    case 'cad':
+      // Ctrl+Alt+Delete — critical for VMware login / lock screens
+      return [{ key: 'Delete', code: 'Delete', keyCode: 46, ctrl: true, alt: true }];
+    case 'ctrlAltBackspace':
+      return [{ key: 'Backspace', code: 'Backspace', keyCode: 8, ctrl: true, alt: true }];
+    case 'ctrlAltF2':
+      return [{ key: 'F2', code: 'F2', keyCode: 113, ctrl: true, alt: true }];
+    default:
+      throw new Error('Unsupported shortcut');
+  }
+}
 
 export class TypingSessionController {
   private engine = new TypingEngine();
@@ -151,6 +194,80 @@ export class TypingSessionController {
     this.emitState();
   }
 
+  /** Send a short chord to the bound/active console (Enter, Ctrl+C, CAD, etc.). */
+  async dispatchShortcut(action: string): Promise<void> {
+    const tab = await getActiveTab();
+    if (!tab?.id) throw new Error('No active target');
+
+    const capability = await this.probeCapability(tab.id);
+    if (!capability.canType && !capability.needsDebugger) {
+      throw new Error(capability.details || 'Unsupported page');
+    }
+
+    let useDbg = capability.needsDebugger || this.usingDebugger || debuggerEngine.isAttached(tab.id);
+
+    // Auto-attach for vSphere / debugger-required targets (no manual step)
+    if (useDbg && !debuggerEngine.isAttached(tab.id)) {
+      await debuggerEngine.attach(tab.id);
+      this.usingDebugger = true;
+      this.boundTabId = tab.id;
+      this.emitState();
+    }
+
+    // Combos that only work reliably via CDP on remote consoles
+    const debuggerOnly = new Set([
+      'cad',
+      'ctrlAltBackspace',
+      'ctrlAltF2',
+      'interrupt',
+      'eof',
+      'suspend',
+      'clearScreen',
+      'clearLine',
+      'escape',
+      'tab',
+      'backspace',
+      'copy',
+      'paste',
+      'selectAll',
+    ]);
+    if (debuggerOnly.has(action) && !debuggerEngine.isAttached(tab.id)) {
+      await debuggerEngine.attach(tab.id);
+      this.usingDebugger = true;
+      this.boundTabId = tab.id;
+      this.emitState();
+      useDbg = true;
+    }
+
+    if (useDbg || debuggerEngine.isAttached(tab.id)) {
+      await debuggerEngine.focusConsoleSurface();
+      const strokes = shortcutToStrokes(action);
+      for (const stroke of strokes) {
+        await debuggerEngine.dispatchStroke(stroke);
+      }
+      return;
+    }
+
+    // Non-debugger targets: map a few safe actions via TYPE_CHAR
+    if (action === 'enter' || action === 'shiftEnter') {
+      const res = await sendToTab(tab.id, {
+        type: 'TYPE_CHAR',
+        payload: { char: '\n', layout: this.settings.keyboardLayout },
+      });
+      if (!res.ok) throw new Error(res.error || 'Shortcut failed');
+      return;
+    }
+    if (action === 'tab') {
+      const res = await sendToTab(tab.id, {
+        type: 'TYPE_CHAR',
+        payload: { char: '\t', layout: this.settings.keyboardLayout },
+      });
+      if (!res.ok) throw new Error(res.error || 'Shortcut failed');
+      return;
+    }
+    throw new Error('Shortcut unsupported for this target without Debugger');
+  }
+
   private async cleanupDebugger(): Promise<void> {
     if (this.usingDebugger || debuggerEngine.isAttached()) {
       await debuggerEngine.detach();
@@ -181,19 +298,9 @@ export class TypingSessionController {
       );
     }
 
-    if (payload.script.enabled && payload.script.sendEnterAfterEachLine && !payload.scriptConfirmed) {
-      this.pendingStart = payload;
-      const confirm = buildScriptConfirmPayload(
-        payload.text,
-        payload.script,
-        payload.speed,
-        capability.url,
-        capability.adapterId,
-      );
-      this.broadcast({ type: 'SCRIPT_CONFIRM_REQUIRED', payload: confirm });
-      return { needsConfirm: confirm };
-    }
-
+    // No confirmation modal — Send/Start begin typing immediately.
+    // (Script Mode Enter behavior still applies when enabled in settings.)
+    this.pendingStart = null;
     await this.beginTyping(payload, capability, tab.id);
   }
 

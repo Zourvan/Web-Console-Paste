@@ -2,10 +2,7 @@ import type { TypingProgress } from '@/shared/types';
 import { t } from '../i18n';
 
 export class ProgressBar {
-  readonly root: HTMLElement;
-
-  constructor(host: HTMLElement) {
-    this.root = host;
+  constructor(private root: HTMLElement) {
     this.render(null);
   }
 
@@ -14,7 +11,8 @@ export class ProgressBar {
   }
 
   private render(progress: TypingProgress | null): void {
-    const pct = progress && progress.total > 0 ? Math.round((progress.charsSent / progress.total) * 100) : 0;
+    const pct =
+      progress && progress.total > 0 ? Math.round((progress.charsSent / progress.total) * 100) : 0;
     const sent = progress?.charsSent ?? 0;
     const total = progress?.total ?? 0;
     const remain = progress ? Math.round(progress.estimatedRemainingMs / 1000) : 0;

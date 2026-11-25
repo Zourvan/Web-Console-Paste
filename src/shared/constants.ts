@@ -1,4 +1,4 @@
-export const EXTENSION_NAME = 'Zourvan TypeBridge';
+export const EXTENSION_NAME = 'Web Console Paste';
 export const EXTENSION_VERSION = '1.0.0';
 
 export const DEFAULT_CHAR_DELAY_MS = 30;

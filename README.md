@@ -1,4 +1,4 @@
-# Zourvan TypeBridge
+# Web Console Paste
 
 Production-oriented Chrome Extension (Manifest V3) for typing text into web consoles and editors where normal clipboard paste fails — including generic inputs, terminals, Monaco/CodeMirror/Ace, and VMware WebMKS (with Chrome Debugger fallback).
 
