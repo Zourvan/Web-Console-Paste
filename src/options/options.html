@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>TypeBridge Settings</title>
+    <link rel="stylesheet" href="../sidepanel/styles/main.css" />
+    <style>
+      body {
+        max-width: 720px;
+        margin: 0 auto;
+        padding: 1.5rem;
+      }
+      h1 {
+        font-size: 1.4rem;
+        margin: 0 0 1rem;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Zourvan TypeBridge — Settings</h1>
+    <form id="settingsForm" class="section" style="gap: 0.75rem">
+      <label class="field">Language
+        <select name="language">
+          <option value="en">English</option>
+          <option value="fa">فارسی</option>
+        </select>
+      </label>
+      <label class="field">Theme
+        <select name="theme">
+          <option value="dark">Dark</option>
+          <option value="light">Light</option>
+        </select>
+      </label>
+      <label class="field">Keyboard layout
+        <select name="keyboardLayout">
+          <option value="us">US</option>
+          <option value="uk">UK</option>
+          <option value="de">German</option>
+          <option value="fr">French AZERTY</option>
+          <option value="es">Spanish</option>
+          <option value="it">Italian</option>
+          <option value="fa">Persian</option>
+        </select>
+      </label>
+      <label class="field">Default CPS
+        <input name="cps" type="number" min="1" max="500" />
+      </label>
+      <label class="field">Character delay (ms)
+        <input name="charDelayMs" type="number" min="0" />
+      </label>
+      <label class="field">Line delay (ms)
+        <input name="lineDelayMs" type="number" min="0" />
+      </label>
+      <label class="field">Punctuation delay (ms)
+        <input name="punctuationDelayMs" type="number" min="0" />
+      </label>
+      <label class="field">Random variation (ms)
+        <input name="randomVariationMs" type="number" min="0" />
+      </label>
+      <label class="field">Editor font size
+        <input name="editorFontSize" type="number" min="10" max="24" />
+      </label>
+      <label class="field">Editor font family
+        <input name="editorFontFamily" type="text" />
+      </label>
+      <label class="field">Allowed websites (one pattern per line)
+        <textarea name="allowedWebsites" rows="4"></textarea>
+      </label>
+      <label class="check"><input name="pauseOnTabSwitch" type="checkbox" /> Pause on tab switch</label>
+      <label class="check"><input name="pauseOnFocusLoss" type="checkbox" /> Pause on focus loss</label>
+      <label class="check"><input name="scriptEnabled" type="checkbox" /> Script mode default on</label>
+      <label class="check"><input name="sendEnterAfterEachLine" type="checkbox" /> Auto Enter each line</label>
+      <label class="check"><input name="syncSnippets" type="checkbox" /> Sync snippets (chrome.storage.sync — optional)</label>
+      <div class="btn-row">
+        <button class="btn btn-primary" type="submit">Save</button>
+        <button class="btn" id="btnReset" type="button">Reset to Defaults</button>
+      </div>
+    </form>
+    <p style="color: var(--muted); font-size: 12px">
+      Shortcuts are configured in Chrome → Extensions → Keyboard shortcuts. Defaults: Ctrl+Shift+Y (panel),
+      Ctrl+Shift+U (start), Ctrl+Shift+X (stop). Escape also stops from the side panel.
+    </p>
+    <script type="module" src="./options.ts"></script>
+  </body>
+</html>

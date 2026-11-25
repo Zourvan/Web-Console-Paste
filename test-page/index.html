@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>TypeBridge Local Test Page</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        max-width: 960px;
+        margin: 2rem auto;
+        padding: 0 1rem;
+        background: #111318;
+        color: #e8ecf4;
+      }
+      section {
+        margin-bottom: 1.5rem;
+        padding: 1rem;
+        background: #191d24;
+        border: 1px solid #2c3442;
+        border-radius: 8px;
+      }
+      input,
+      textarea,
+      [contenteditable] {
+        width: 100%;
+        background: #0d0f14;
+        color: #e8ecf4;
+        border: 1px solid #2c3442;
+        border-radius: 6px;
+        padding: 0.5rem;
+        font-family: Consolas, monospace;
+      }
+      [contenteditable] {
+        min-height: 80px;
+      }
+      .xterm-like {
+        min-height: 120px;
+        white-space: pre-wrap;
+        font-family: Consolas, monospace;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Zourvan TypeBridge — Local Test Harness</h1>
+    <p>Load the extension, open this file in Chrome, focus a field, then Start from the side panel.</p>
+
+    <section>
+      <h2>Input</h2>
+      <input id="input" type="text" placeholder="Single-line input" />
+    </section>
+
+    <section>
+      <h2>Textarea</h2>
+      <textarea id="textarea" rows="6" placeholder="Multiline textarea"></textarea>
+    </section>
+
+    <section>
+      <h2>ContentEditable</h2>
+      <div id="ce" contenteditable="true" spellcheck="false">Edit me</div>
+    </section>
+
+    <section>
+      <h2>xterm-like terminal test area</h2>
+      <div class="xterm">
+        <textarea class="xterm-helper xterm-like" id="xtermFake" rows="8" placeholder="Fake terminal buffer"></textarea>
+      </div>
+      <p>Note: full xterm.js API tests require embedding xterm; this area validates textarea/generic typing.</p>
+    </section>
+
+    <section>
+      <h2>Multiline script test area</h2>
+      <textarea id="scriptArea" rows="8">
+sudo apt update
+sudo apt upgrade -y
+docker ps -a
+kubectl get nodes
+</textarea>
+    </section>
+  </body>
+</html>
