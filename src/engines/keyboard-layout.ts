@@ -243,12 +243,6 @@ export function findUnsupportedChars(
 }
 
 export function strokeToCdpKeyEvents(stroke: KeyStroke): Array<Record<string, unknown>> {
-  const modifiers =
-    (stroke.alt || stroke.altGr ? 1 /* Alt */ : 0) |
-    (stroke.ctrl ? 2 : 0) |
-    (stroke.meta ? 4 : 0) |
-    (stroke.shift ? 8 : 0);
-
   if (stroke.unicode && stroke.text) {
     return [
       {
@@ -260,22 +254,43 @@ export function strokeToCdpKeyEvents(stroke: KeyStroke): Array<Record<string, un
     ];
   }
 
-  const text = stroke.text ?? '';
+  // Mirror DebuggerEngine: explicit modifier keys, no text on keyDown, no char event
+  // (text-on-keyDown + char double-inserts; WebMKS ignores modifier bitflags alone).
+  const events: Array<Record<string, unknown>> = [];
+  let modifiers = 0;
+
+  const pushMod = (key: string, code: string, keyCode: number, bit: number, down: boolean) => {
+    if (down) modifiers |= bit;
+    else modifiers &= ~bit;
+    events.push({
+      type: down ? 'rawKeyDown' : 'keyUp',
+      windowsVirtualKeyCode: keyCode,
+      nativeVirtualKeyCode: keyCode,
+      code,
+      key,
+      modifiers,
+    });
+  };
+
+  if (stroke.alt || stroke.altGr) pushMod('Alt', 'AltLeft', 18, 1, true);
+  if (stroke.ctrl) pushMod('Control', 'ControlLeft', 17, 2, true);
+  if (stroke.meta) pushMod('Meta', 'MetaLeft', 91, 4, true);
+  if (stroke.shift) pushMod('Shift', 'ShiftLeft', 16, 8, true);
+
   const base = {
     windowsVirtualKeyCode: stroke.keyCode,
     nativeVirtualKeyCode: stroke.keyCode,
     code: stroke.code,
-    key: stroke.shift && text ? text : stroke.key,
-    text: text.length === 1 ? text : '',
-    unmodifiedText: stroke.key,
+    key: stroke.key,
     modifiers,
   };
-
-  // rawKeyDown works more reliably for canvas / WebMKS remotes than keyDown
-  const events: Array<Record<string, unknown>> = [{ type: 'rawKeyDown', ...base }];
-  if (text.length === 1 && text >= ' ') {
-    events.push({ type: 'char', ...base, text, unmodifiedText: text });
-  }
+  events.push({ type: 'rawKeyDown', ...base });
   events.push({ type: 'keyUp', ...base });
+
+  if (stroke.shift) pushMod('Shift', 'ShiftLeft', 16, 8, false);
+  if (stroke.meta) pushMod('Meta', 'MetaLeft', 91, 4, false);
+  if (stroke.ctrl) pushMod('Control', 'ControlLeft', 17, 2, false);
+  if (stroke.alt || stroke.altGr) pushMod('Alt', 'AltLeft', 18, 1, false);
+
   return events;
 }

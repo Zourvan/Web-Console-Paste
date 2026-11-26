@@ -1,5 +1,13 @@
 import type { KeyStroke } from './keyboard-layout';
 
+/** Physical modifier keys — WebMKS ignores CDP modifier bitflags alone. */
+const MOD_KEYS = {
+  shift: { key: 'Shift', code: 'ShiftLeft', keyCode: 16 },
+  ctrl: { key: 'Control', code: 'ControlLeft', keyCode: 17 },
+  alt: { key: 'Alt', code: 'AltLeft', keyCode: 18 },
+  meta: { key: 'Meta', code: 'MetaLeft', keyCode: 91 },
+} as const;
+
 export class DebuggerEngine {
   private attachedTabId: number | null = null;
 
@@ -79,26 +87,34 @@ export class DebuggerEngine {
     );
   }
 
+  private async sendModKey(
+    which: keyof typeof MOD_KEYS,
+    type: 'rawKeyDown' | 'keyUp',
+    modifiers: number,
+  ): Promise<void> {
+    const m = MOD_KEYS[which];
+    await this.send({
+      type,
+      windowsVirtualKeyCode: m.keyCode,
+      nativeVirtualKeyCode: m.keyCode,
+      code: m.code,
+      key: m.key,
+      modifiers,
+    });
+  }
+
   /**
-   * Prefer rawKeyDown/keyUp for canvas/WebMKS remotes; also emit char for text fields.
+   * WebMKS / remote framebuffer path:
+   * - Hold real Shift/Ctrl/Alt keys (modifier bitflags alone are ignored)
+   * - rawKeyDown/keyUp with key codes only — never attach `text` on keyDown
+   * - skip separate `char` events (keyDown+text / keyDown+char both insert → doubles)
    */
   async dispatchStroke(stroke: KeyStroke): Promise<void> {
     if (this.attachedTabId === null) throw new Error('Debugger unavailable');
 
-    // CDP modifiers: Alt=1, Ctrl=2, Meta=4, Shift=8
-    const modifiers =
-      (stroke.alt || stroke.altGr ? 1 : 0) |
-      (stroke.ctrl ? 2 : 0) |
-      (stroke.meta ? 4 : 0) |
-      (stroke.shift ? 8 : 0);
-
     const text = stroke.text ?? '';
-    const key = stroke.key;
-    const code = stroke.code || 'Unidentified';
-    const vk = stroke.keyCode || (text ? text.charCodeAt(0) : 0);
 
     if (stroke.unicode && text) {
-      // Insert unicode via char event (best-effort for remote consoles)
       await this.send({
         type: 'char',
         text,
@@ -108,21 +124,63 @@ export class DebuggerEngine {
       return;
     }
 
+    // CDP modifiers: Alt=1, Ctrl=2, Meta=4, Shift=8
+    let modifiers = 0;
+    const holdShift = Boolean(stroke.shift);
+    const holdCtrl = Boolean(stroke.ctrl);
+    const holdAlt = Boolean(stroke.alt || stroke.altGr);
+    const holdMeta = Boolean(stroke.meta);
+
+    if (holdAlt) {
+      modifiers |= 1;
+      await this.sendModKey('alt', 'rawKeyDown', modifiers);
+    }
+    if (holdCtrl) {
+      modifiers |= 2;
+      await this.sendModKey('ctrl', 'rawKeyDown', modifiers);
+    }
+    if (holdMeta) {
+      modifiers |= 4;
+      await this.sendModKey('meta', 'rawKeyDown', modifiers);
+    }
+    if (holdShift) {
+      modifiers |= 8;
+      await this.sendModKey('shift', 'rawKeyDown', modifiers);
+    }
+
+    const key = stroke.key;
+    const code = stroke.code || 'Unidentified';
+    const vk = stroke.keyCode || 0;
+
+    // No `text` on rawKeyDown — Chrome inserts from text and a following char doubles it.
+    // WebMKS also types from key codes; text+char produced every character twice.
     const base = {
       windowsVirtualKeyCode: vk,
       nativeVirtualKeyCode: vk,
       code,
-      key: text || key,
-      text: text.length === 1 ? text : '',
-      unmodifiedText: text.length === 1 && !stroke.shift ? text : key,
+      key,
       modifiers,
     };
 
     await this.send({ type: 'rawKeyDown', ...base });
-    if (text && text.length === 1 && text >= ' ') {
-      await this.send({ type: 'char', ...base, text, unmodifiedText: text });
-    }
     await this.send({ type: 'keyUp', ...base });
+
+    if (holdShift) {
+      modifiers &= ~8;
+      await this.sendModKey('shift', 'keyUp', modifiers);
+    }
+    if (holdMeta) {
+      modifiers &= ~4;
+      await this.sendModKey('meta', 'keyUp', modifiers);
+    }
+    if (holdCtrl) {
+      modifiers &= ~2;
+      await this.sendModKey('ctrl', 'keyUp', modifiers);
+    }
+    if (holdAlt) {
+      modifiers &= ~1;
+      await this.sendModKey('alt', 'keyUp', modifiers);
+    }
   }
 
   async dispatchChar(char: string, stroke: KeyStroke | null): Promise<void> {

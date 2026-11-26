@@ -70,6 +70,8 @@ export class TypingSessionController {
   private settings: AppSettings = createDefaultSettings();
   private broadcast: Broadcaster;
   private usingDebugger = false;
+  /** Sync gate so two Enter/Send clicks cannot both pass before state becomes running. */
+  private startInFlight = false;
 
   constructor(broadcast: Broadcaster) {
     this.broadcast = broadcast;
@@ -276,32 +278,43 @@ export class TypingSessionController {
   }
 
   async start(payload: StartTypingPayload): Promise<{ needsConfirm?: ScriptConfirmPayload } | void> {
-    if (this.state === 'running') {
+    // Lock synchronously before any await — prevents double-start races (Enter/Send).
+    if (this.state === 'running' || this.startInFlight) {
       throw new Error('Typing already in progress');
     }
+    this.startInFlight = true;
 
-    const tab = await getActiveTab();
-    if (!tab?.id) throw new Error('No active target');
+    try {
+      const tab = await getActiveTab();
+      if (!tab?.id) throw new Error('No active target');
 
-    const capability = await this.probeCapability(tab.id);
-    if (!capability.canType && !capability.needsDebugger && !payload.forceDebugger) {
-      throw new Error(capability.details || 'Unsupported page');
+      const capability = await this.probeCapability(tab.id);
+      if (!capability.canType && !capability.needsDebugger && !payload.forceDebugger) {
+        throw new Error(capability.details || 'Unsupported page');
+      }
+
+      // Normalize CRLF so `\r`+`\n` are not typed as two Enter keystrokes
+      const normalized: StartTypingPayload = {
+        ...payload,
+        text: payload.text.replace(/\r\n/g, '\n').replace(/\r/g, '\n'),
+      };
+
+      const unsupported = findUnsupportedChars(normalized.text, normalized.keyboardLayout);
+      if (unsupported.length > 0) {
+        throw new Error(
+          `Unsupported keyboard character(s) for layout ${normalized.keyboardLayout}: ${unsupported
+            .slice(0, 10)
+            .map((c) => JSON.stringify(c))
+            .join(', ')}`,
+        );
+      }
+
+      // No confirmation modal — Send/Start begin typing immediately.
+      this.pendingStart = null;
+      await this.beginTyping(normalized, capability, tab.id);
+    } finally {
+      this.startInFlight = false;
     }
-
-    const unsupported = findUnsupportedChars(payload.text, payload.keyboardLayout);
-    if (unsupported.length > 0) {
-      throw new Error(
-        `Unsupported keyboard character(s) for layout ${payload.keyboardLayout}: ${unsupported
-          .slice(0, 10)
-          .map((c) => JSON.stringify(c))
-          .join(', ')}`,
-      );
-    }
-
-    // No confirmation modal — Send/Start begin typing immediately.
-    // (Script Mode Enter behavior still applies when enabled in settings.)
-    this.pendingStart = null;
-    await this.beginTyping(payload, capability, tab.id);
   }
 
   async confirmScript(confirmed: boolean): Promise<void> {
