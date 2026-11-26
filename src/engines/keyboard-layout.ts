@@ -95,6 +95,11 @@ const CODE_BY_KEY: Record<string, string> = {
   '`': 'Backquote',
 };
 
+/**
+ * Windows virtual-key codes for CDP `windowsVirtualKeyCode`.
+ * OEM punctuation must NOT use ASCII (e.g. '-' is ASCII 45 but VK_OEM_MINUS is 189).
+ * Wrong VKs are dropped by WebMKS — that is why `-y` became `y`.
+ */
 const KEY_CODES: Record<string, number> = {
   Enter: 13,
   '\n': 13,
@@ -103,7 +108,25 @@ const KEY_CODES: Record<string, number> = {
   Backspace: 8,
   Escape: 27,
   ' ': 32,
+  '-': 189, // VK_OEM_MINUS
+  '=': 187, // VK_OEM_PLUS
+  '[': 219, // VK_OEM_4
+  ']': 221, // VK_OEM_6
+  '\\': 220, // VK_OEM_5
+  ';': 186, // VK_OEM_1
+  "'": 222, // VK_OEM_7
+  ',': 188, // VK_OEM_COMMA
+  '.': 190, // VK_OEM_PERIOD
+  '/': 191, // VK_OEM_2
+  '`': 192, // VK_OEM_3
 };
+
+function vkForUnshiftedKey(base: string): number {
+  if (KEY_CODES[base] !== undefined) return KEY_CODES[base]!;
+  if (/^[0-9]$/.test(base)) return base.charCodeAt(0);
+  if (/^[a-z]$/.test(base)) return base.toUpperCase().charCodeAt(0);
+  return base.charCodeAt(0);
+}
 
 function letterStroke(ch: string): KeyStroke {
   const lower = ch.toLowerCase();
@@ -140,7 +163,7 @@ function usMap(char: string): KeyStroke | null {
     return {
       key: base,
       code: CODE_BY_KEY[base] ?? 'Unidentified',
-      keyCode: base.charCodeAt(0),
+      keyCode: vkForUnshiftedKey(base),
       text: char,
       shift: true,
     };
@@ -149,7 +172,7 @@ function usMap(char: string): KeyStroke | null {
     return {
       key: char,
       code: CODE_BY_KEY[char],
-      keyCode: KEY_CODES[char] ?? char.charCodeAt(0),
+      keyCode: vkForUnshiftedKey(char),
       text: char,
     };
   }

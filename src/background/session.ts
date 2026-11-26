@@ -116,19 +116,18 @@ export class TypingSessionController {
     this.engine.on('onComplete', (p) => {
       this.state = 'completed';
       this.lastProgress = p as TypingProgress;
-      void this.cleanupDebugger();
+      // Keep debugger attached — Chrome's infobar reappears on every re-attach.
+      // User detaches explicitly (or tab close/reload cleans up).
       this.emitState();
     });
     this.engine.on('onStop', (p) => {
       this.state = 'stopped';
       this.lastProgress = p as TypingProgress;
-      void this.cleanupDebugger();
       this.emitState();
     });
     this.engine.on('onError', (err) => {
       this.state = 'error';
       this.lastError = err instanceof Error ? err.message : String(err);
-      void this.cleanupDebugger();
       this.emitState();
     });
   }
@@ -354,6 +353,12 @@ export class TypingSessionController {
     this.engine.configure({
       text: expanded,
       speed: payload.speed,
+      // Always apply — even when Script Mode expansion is off (Send path).
+      // After Enter on a finished command (no trailing `\`), wait so apt/etc. can finish.
+      newlineWait: {
+        waitAfterCommandMs: payload.script.delayBetweenCommandsMs,
+        waitBetweenLinesMs: payload.script.delayBetweenLinesMs,
+      },
       sendChar: async (char) => {
         // Guard: never type into another tab
         const active = await getActiveTab();

@@ -27,7 +27,9 @@ export function createDefaultSettings(): AppSettings {
     script: {
       enabled: false,
       delayBetweenLinesMs: 200,
-      delayBetweenCommandsMs: 400,
+      // Wait after a finished command (Enter on a non-`\` line) before typing more.
+      // apt update often needs several seconds.
+      delayBetweenCommandsMs: 5000,
       sendEnterAfterEachLine: true,
       sendEnterAfterFinalLine: true,
       sendLineBreakWithoutEnter: false,
@@ -60,7 +62,14 @@ export function sanitizeSettings(input: Partial<AppSettings> | null | undefined)
     ...defaults,
     ...input,
     speed: { ...defaults.speed, ...(input.speed ?? {}) },
-    script: { ...defaults.script, ...(input.script ?? {}) },
+    script: (() => {
+      const script = { ...defaults.script, ...(input.script ?? {}) };
+      // Migrate legacy 400ms default that raced ahead of apt/long commands
+      if (script.delayBetweenCommandsMs === 400) {
+        script.delayBetweenCommandsMs = defaults.script.delayBetweenCommandsMs;
+      }
+      return script;
+    })(),
     keyboardLayout: isKeyboardLayout(input.keyboardLayout)
       ? (input.keyboardLayout as AppSettings['keyboardLayout'])
       : defaults.keyboardLayout,

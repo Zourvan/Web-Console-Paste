@@ -12,16 +12,42 @@ export type TypingEngineEvent =
 
 export type CharSender = (char: string, index: number) => Promise<void>;
 
+export interface NewlineWaitOptions {
+  /** Extra pause after Enter on a finished command (line not ending with `\`). */
+  waitAfterCommandMs: number;
+  /** Extra pause after continuation / blank newlines. */
+  waitBetweenLinesMs: number;
+}
+
 export interface TypingEngineOptions {
   text: string;
   speed: SpeedSettings;
   sendChar: CharSender;
+  newlineWait?: NewlineWaitOptions;
+}
+
+export interface DelayContext {
+  text: string;
+  /** Index of the character that was just typed. */
+  index: number;
+  newlineWait?: NewlineWaitOptions;
 }
 
 type Listener = (payload?: TypingProgress | Error | string) => void;
 
 function clamp(n: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, n));
+}
+
+/** Line content immediately before a `\n` at `newlineIndex`. */
+export function lineBeforeNewline(text: string, newlineIndex: number): string {
+  const start = text.lastIndexOf('\n', newlineIndex - 1) + 1;
+  return text.slice(start, newlineIndex);
+}
+
+/** Shell line continuation: line ends with `\`. */
+export function isShellContinuation(line: string): boolean {
+  return /\\[ \t]*$/.test(line);
 }
 
 export function cpsFromSettings(speed: SpeedSettings): number {
@@ -41,11 +67,24 @@ export function baseDelayMs(speed: SpeedSettings): number {
   return Math.max(0, Math.round(1000 / cpsFromSettings(speed)));
 }
 
-export function delayForChar(char: string, speed: SpeedSettings): number {
+export function delayForChar(
+  char: string,
+  speed: SpeedSettings,
+  ctx?: DelayContext,
+): number {
   let delay = baseDelayMs(speed);
 
   if (char === '\n' || char === '\r') {
     if (speed.pauseBetweenLines) delay += speed.lineDelayMs;
+    if (ctx?.newlineWait) {
+      const line = lineBeforeNewline(ctx.text, ctx.index).trimEnd();
+      if (line.length > 0 && !isShellContinuation(line)) {
+        // Finished command — wait so the remote shell can finish (apt, etc.)
+        delay += Math.max(0, ctx.newlineWait.waitAfterCommandMs);
+      } else {
+        delay += Math.max(0, ctx.newlineWait.waitBetweenLinesMs);
+      }
+    }
   } else if (PUNCTUATION_CHARS.has(char) && speed.pauseAfterPunctuation) {
     delay += speed.punctuationDelayMs;
   } else if (/[^a-zA-Z0-9\s\u0600-\u06FF]/.test(char)) {
@@ -60,13 +99,21 @@ export function delayForChar(char: string, speed: SpeedSettings): number {
   return delay;
 }
 
-export function estimateDurationMs(text: string, speed: SpeedSettings): number {
+export function estimateDurationMs(
+  text: string,
+  speed: SpeedSettings,
+  newlineWait?: NewlineWaitOptions,
+): number {
   if (!text) return 0;
   // Deterministic estimate without random variation
   const deterministic: SpeedSettings = { ...speed, randomVariationMs: 0 };
   let total = 0;
-  for (const ch of text) {
-    total += delayForChar(ch, deterministic);
+  for (let i = 0; i < text.length; i++) {
+    total += delayForChar(text[i]!, deterministic, {
+      text,
+      index: i,
+      newlineWait,
+    });
   }
   return total;
 }
@@ -75,6 +122,7 @@ export class TypingEngine {
   private text = '';
   private speed!: SpeedSettings;
   private sendChar!: CharSender;
+  private newlineWait: NewlineWaitOptions | undefined;
   private index = 0;
   private running = false;
   private paused = false;
@@ -87,6 +135,7 @@ export class TypingEngine {
     this.text = options.text;
     this.speed = options.speed;
     this.sendChar = options.sendChar;
+    this.newlineWait = options.newlineWait;
     this.index = 0;
     this.running = false;
     this.paused = false;
@@ -130,7 +179,7 @@ export class TypingEngine {
       charsSent: this.index,
       linesSent: this.linesSent,
       totalLines: total === 0 ? 0 : this.text.split(/\r\n|\r|\n/).length,
-      estimatedRemainingMs: estimateDurationMs(remaining, this.speed),
+      estimatedRemainingMs: estimateDurationMs(remaining, this.speed, this.newlineWait),
       currentChar: this.text[this.index],
     };
   }
@@ -215,7 +264,15 @@ export class TypingEngine {
       if (this.stopped || this.paused) break;
       if (this.index >= this.text.length) break;
 
-      const delay = clamp(delayForChar(char, this.speed), 0, 60_000);
+      const delay = clamp(
+        delayForChar(char, this.speed, {
+          text: this.text,
+          index: this.index - 1,
+          newlineWait: this.newlineWait,
+        }),
+        0,
+        600_000,
+      );
       if (delay > 0) await this.wait(delay);
       if (this.stopped || this.paused) break;
     }

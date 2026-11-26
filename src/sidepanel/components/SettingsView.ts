@@ -46,8 +46,9 @@ export class SettingsView {
         ${toggle('setScriptEnabled', t('script.enable'), s.script.enabled)}
         ${toggle('setAutoEnter', t('script.autoEnter'), s.script.sendEnterAfterEachLine)}
         ${toggle('setFinalEnter', t('script.finalEnter'), s.script.sendEnterAfterFinalLine)}
-        ${rowInput('setCmdDelay', 'Delay between commands (ms)', s.script.delayBetweenCommandsMs)}
-        ${rowInput('setScriptLineDelay', 'Delay between lines (ms)', s.script.delayBetweenLinesMs)}
+        ${rowInput('setCmdDelay', t('script.cmdDelay'), s.script.delayBetweenCommandsMs)}
+        <p class="field-hint">${t('script.cmdDelayHint')}</p>
+        ${rowInput('setScriptLineDelay', t('script.lineDelay'), s.script.delayBetweenLinesMs)}
       </section>
 
       <section class="section">

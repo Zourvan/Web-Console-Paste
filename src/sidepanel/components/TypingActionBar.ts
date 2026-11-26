@@ -10,21 +10,25 @@ export interface ActionHandlers {
   onStop: () => void;
   onLayoutChange: (layout: KeyboardLayoutId) => void;
   onSendOnEnterChange: (enabled: boolean) => void;
+  onCmdDelayChange: (ms: number) => void;
 }
 
 export class TypingActionBar {
   private state: TypingSessionState = 'idle';
   private layout: KeyboardLayoutId;
   private sendOnEnter: boolean;
+  private cmdDelayMs: number;
 
   constructor(
     private host: HTMLElement,
     layout: KeyboardLayoutId,
     sendOnEnter: boolean,
+    cmdDelayMs: number,
     private handlers: ActionHandlers,
   ) {
     this.layout = layout;
     this.sendOnEnter = sendOnEnter;
+    this.cmdDelayMs = cmdDelayMs;
     this.render();
   }
 
@@ -40,6 +44,11 @@ export class TypingActionBar {
 
   setSendOnEnter(enabled: boolean): void {
     this.sendOnEnter = enabled;
+    this.render();
+  }
+
+  setCmdDelay(ms: number): void {
+    this.cmdDelayMs = ms;
     this.render();
   }
 
@@ -65,6 +74,10 @@ export class TypingActionBar {
           <span></span>
         </label>
       </div>
+      <label class="field" title="${t('script.cmdDelayHint')}">${t('script.cmdDelay')}
+        <input id="cmdDelay" type="number" min="0" step="500" value="${this.cmdDelayMs}" />
+      </label>
+      <p class="field-hint">${t('script.cmdDelayHint')}</p>
       <div class="action-bar">
         <button class="btn btn-primary" id="btnStart" type="button" ${running ? 'disabled' : ''}>
           ${startIcon} ${startLabel}
@@ -89,6 +102,10 @@ export class TypingActionBar {
     });
     this.host.querySelector('#sendOnEnter')?.addEventListener('change', (e) => {
       this.handlers.onSendOnEnterChange((e.target as HTMLInputElement).checked);
+    });
+    this.host.querySelector('#cmdDelay')?.addEventListener('change', (e) => {
+      const ms = Math.max(0, Number((e.target as HTMLInputElement).value) || 0);
+      this.handlers.onCmdDelayChange(ms);
     });
   }
 }

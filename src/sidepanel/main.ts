@@ -207,6 +207,7 @@ async function main(): Promise<void> {
     document.getElementById('controlsSection')!,
     settings.keyboardLayout,
     settings.sendOnEnter,
+    settings.script.delayBetweenCommandsMs,
     {
       onStart: () => void startTyping({ sendEnter: true }),
       onPause: () => void send('PAUSE_TYPING'),
@@ -219,6 +220,11 @@ async function main(): Promise<void> {
       onSendOnEnterChange: (enabled) => {
         settings.sendOnEnter = enabled;
         editor.setSendOnEnter(enabled);
+        void send('SAVE_SETTINGS', settings);
+      },
+      onCmdDelayChange: (ms) => {
+        settings.script = { ...settings.script, delayBetweenCommandsMs: ms };
+        actions.setCmdDelay(ms);
         void send('SAVE_SETTINGS', settings);
       },
     },
@@ -251,6 +257,8 @@ async function main(): Promise<void> {
         settings.language.toUpperCase();
       speed.setSettings(settings.speed);
       actions.setLayout(settings.keyboardLayout);
+      actions.setSendOnEnter(settings.sendOnEnter);
+      actions.setCmdDelay(settings.script.delayBetweenCommandsMs);
       renderEditorToolbar(document.getElementById('editorToolbar')!, toolbarHandlers);
     },
   );

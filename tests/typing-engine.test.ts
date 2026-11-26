@@ -5,6 +5,7 @@ import {
   cpsFromSettings,
   delayForChar,
   estimateDurationMs,
+  isShellContinuation,
 } from '@/engines/typing-engine';
 import { createDefaultSettings } from '@/shared/validators';
 
@@ -34,6 +35,34 @@ describe('typing speed calculation', () => {
     });
     expect(delayForChar('.', s)).toBe(30);
     expect(delayForChar('\n', s)).toBe(60);
+  });
+
+  it('waits after finished commands but not shell continuations', () => {
+    const s = speed({
+      charDelayMs: 10,
+      preset: 'custom',
+      lineDelayMs: 50,
+      pauseBetweenLines: true,
+      specialDelayMs: 0,
+    });
+    const newlineWait = { waitAfterCommandMs: 3000, waitBetweenLinesMs: 200 };
+    expect(isShellContinuation('docker-ce \\')).toBe(true);
+    expect(isShellContinuation('sudo apt update')).toBe(false);
+
+    const finished = 'sudo apt update\nsudo apt install -y \\\n';
+    // `\n` after "sudo apt update"
+    expect(
+      delayForChar('\n', s, { text: finished, index: 'sudo apt update'.length, newlineWait }),
+    ).toBe(10 + 50 + 3000);
+    // `\n` after continuation line
+    const cont = 'sudo apt install -y \\\n';
+    expect(
+      delayForChar('\n', s, {
+        text: cont,
+        index: cont.length - 1,
+        newlineWait,
+      }),
+    ).toBe(10 + 50 + 200);
   });
 
   it('estimates duration', () => {

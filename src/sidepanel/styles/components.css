@@ -89,6 +89,13 @@
   color: var(--text-secondary);
 }
 
+.field-hint {
+  margin: -0.15rem 0 0.55rem;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
 .field input,
 .field select,
 .field textarea {
