@@ -6,11 +6,13 @@ import {
   statSync,
   readFileSync,
   writeFileSync,
+  cpSync,
+  copyFileSync,
 } from 'node:fs';
 import { join, dirname, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
-import { platform } from 'node:os';
+import { platform, tmpdir } from 'node:os';
 import { deflateRawSync } from 'node:zlib';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -20,6 +22,11 @@ const releaseDir = join(root, 'release');
 const version = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version;
 const zipName = `web-console-paste-v${version}.zip`;
 const zipPath = join(releaseDir, zipName);
+const crxPath = join(releaseDir, `web-console-paste-v${version}.crx`);
+const keyPath = join(releaseDir, 'web-console-paste.pem');
+
+/** Chrome Pack fails when the extension root path contains spaces. */
+const stageDir = join(tmpdir(), 'wcp-ext');
 
 if (!existsSync(distDir) || !existsSync(join(distDir, 'manifest.json'))) {
   console.error('dist/ is missing or incomplete. Run `npm run build` first.');
@@ -28,6 +35,7 @@ if (!existsSync(distDir) || !existsSync(join(distDir, 'manifest.json'))) {
 
 mkdirSync(releaseDir, { recursive: true });
 if (existsSync(zipPath)) rmSync(zipPath);
+if (existsSync(crxPath)) rmSync(crxPath);
 
 function listFiles(dir) {
   const out = [];
@@ -55,13 +63,12 @@ function u16(n) {
   return b;
 }
 
-function u32(n) {
+function u32le(n) {
   const b = Buffer.alloc(4);
   b.writeUInt32LE(n >>> 0);
   return b;
 }
 
-/** Chrome-compatible ZIP: store small files, deflate large ones, correct CRC. */
 function createZipNode(files, baseDir) {
   const localParts = [];
   const centralParts = [];
@@ -71,48 +78,46 @@ function createZipNode(files, baseDir) {
     const data = readFileSync(filePath);
     const name = relative(baseDir, filePath).split(sep).join('/');
     const nameBuf = Buffer.from(name, 'utf8');
-    // Prefer STORE for tiny JSON/assets — Chrome's unzipper is picky about deflate.
     const compressed = data.length > 512 ? deflateRawSync(data, { level: 6 }) : data;
     const useStore = compressed === data || compressed.length >= data.length;
     const payload = useStore ? data : compressed;
     const method = useStore ? 0 : 8;
     const checksum = crc32(data);
     const localHeader = Buffer.concat([
-      u32(0x04034b50),
+      u32le(0x04034b50),
       u16(20),
-      u16(0x0800), // UTF-8
+      u16(0x0800),
       u16(method),
       u16(0),
       u16(0),
-      u32(checksum),
-      u32(payload.length),
-      u32(data.length),
+      u32le(checksum),
+      u32le(payload.length),
+      u32le(data.length),
       u16(nameBuf.length),
       u16(0),
       nameBuf,
     ]);
     const local = Buffer.concat([localHeader, payload]);
     localParts.push(local);
-
     centralParts.push(
       Buffer.concat([
-        u32(0x02014b50),
+        u32le(0x02014b50),
         u16(20),
         u16(20),
         u16(0x0800),
         u16(method),
         u16(0),
         u16(0),
-        u32(checksum),
-        u32(payload.length),
-        u32(data.length),
+        u32le(checksum),
+        u32le(payload.length),
+        u32le(data.length),
         u16(nameBuf.length),
         u16(0),
         u16(0),
         u16(0),
         u16(0),
-        u32(0),
-        u32(offset),
+        u32le(0),
+        u32le(offset),
         nameBuf,
       ]),
     );
@@ -124,24 +129,24 @@ function createZipNode(files, baseDir) {
     ...localParts,
     centralDir,
     Buffer.concat([
-      u32(0x06054b50),
+      u32le(0x06054b50),
       u16(0),
       u16(0),
       u16(files.length),
       u16(files.length),
-      u32(centralDir.length),
-      u32(offset),
+      u32le(centralDir.length),
+      u32le(offset),
       u16(0),
     ]),
   ]);
 }
 
-function packWithDotNet() {
+function packWithDotNet(sourceDir, destZip) {
   if (platform() !== 'win32') return false;
   const ps = `
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-$dist = '${distDir.replace(/'/g, "''")}'
-$zip = '${zipPath.replace(/'/g, "''")}'
+$dist = '${sourceDir.replace(/'/g, "''")}'
+$zip = '${destZip.replace(/'/g, "''")}'
 if (Test-Path $zip) { Remove-Item -Force $zip }
 [System.IO.Compression.ZipFile]::CreateFromDirectory($dist, $zip, [System.IO.Compression.CompressionLevel]::Optimal, $false)
 if (-not (Test-Path $zip)) { throw 'zip not created' }
@@ -150,10 +155,70 @@ if (-not (Test-Path $zip)) { throw 'zip not created' }
     execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], {
       stdio: 'pipe',
     });
-    return existsSync(zipPath);
+    return existsSync(destZip);
   } catch {
     return false;
   }
+}
+
+function findBrowser() {
+  if (platform() !== 'win32') return null;
+  const candidates = [
+    join(process.env['ProgramFiles'] || '', 'Google\\Chrome\\Application\\chrome.exe'),
+    join(process.env['ProgramFiles(x86)'] || '', 'Google\\Chrome\\Application\\chrome.exe'),
+    join(process.env['ProgramFiles(x86)'] || '', 'Microsoft\\Edge\\Application\\msedge.exe'),
+    join(process.env.ProgramFiles || '', 'Microsoft\\Edge\\Application\\msedge.exe'),
+  ];
+  return candidates.find((p) => existsSync(p)) ?? null;
+}
+
+function stageExtension() {
+  if (existsSync(stageDir)) rmSync(stageDir, { recursive: true, force: true });
+  mkdirSync(stageDir, { recursive: true });
+  cpSync(distDir, stageDir, { recursive: true });
+  if (!existsSync(join(stageDir, 'manifest.json'))) {
+    throw new Error('Staging failed: manifest.json missing');
+  }
+  if (!existsSync(join(stageDir, 'icons', 'icon-16.png'))) {
+    throw new Error('Staging failed: icons/icon-16.png missing — rebuild first');
+  }
+}
+
+function packCrx() {
+  const browser = findBrowser();
+  if (!browser) {
+    console.warn('Chrome/Edge not found — skipped .crx (zip still created).');
+    return false;
+  }
+
+  const stagedCrx = `${stageDir}.crx`;
+  const stagedPem = `${stageDir}.pem`;
+  if (existsSync(stagedCrx)) rmSync(stagedCrx);
+  // Reuse project key when present so extension id stays stable.
+  if (!existsSync(keyPath) && existsSync(stagedPem)) {
+    copyFileSync(stagedPem, keyPath);
+  }
+
+  const args = [`--pack-extension=${stageDir}`];
+  if (existsSync(keyPath)) args.push(`--pack-extension-key=${keyPath}`);
+
+  try {
+    execFileSync(browser, args, { stdio: 'pipe' });
+  } catch (err) {
+    console.warn('Browser --pack-extension failed:', err?.message || err);
+    return false;
+  }
+
+  if (!existsSync(stagedCrx)) {
+    console.warn('No .crx produced by browser pack.');
+    return false;
+  }
+
+  copyFileSync(stagedCrx, crxPath);
+  if (existsSync(stagedPem) && !existsSync(keyPath)) {
+    copyFileSync(stagedPem, keyPath);
+  }
+  return true;
 }
 
 const files = listFiles(distDir);
@@ -162,20 +227,22 @@ if (files.length === 0) {
   process.exit(1);
 }
 
-if (!packWithDotNet()) {
-  writeFileSync(zipPath, createZipNode(files, distDir));
+stageExtension();
+
+if (!packWithDotNet(stageDir, zipPath)) {
+  writeFileSync(zipPath, createZipNode(listFiles(stageDir), stageDir));
 }
 
-// Sanity: manifest must be at zip root (not nested under a folder).
-const probe = readFileSync(zipPath);
-if (!probe.includes(Buffer.from('manifest.json'))) {
-  console.error('Pack failed: manifest.json not found inside zip.');
-  process.exit(1);
-}
+const crxOk = packCrx();
 
 const sizeKb = Math.round(statSync(zipPath).size / 1024);
-console.log(`Packed extension → release/${zipName} (${sizeKb} KB)`);
+console.log(`ZIP → release/${zipName} (${sizeKb} KB)`);
+if (crxOk) {
+  console.log(`CRX → release/web-console-paste-v${version}.crx`);
+  if (existsSync(keyPath)) console.log(`KEY → release/web-console-paste.pem (keep private)`);
+}
 console.log('');
-console.log('Chrome Web Store: upload this zip.');
-console.log('chrome://extensions → Pack extension: choose the dist/ folder (not the zip).');
-console.log('Load unpacked: select dist/');
+console.log('chrome://extensions → Pack extension:');
+console.log(`  Extension root: ${stageDir}`);
+if (existsSync(keyPath)) console.log(`  Private key:    ${keyPath}`);
+console.log('(Staged to a path without spaces — required by Chrome pack.)');

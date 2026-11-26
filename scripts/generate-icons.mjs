@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { tmpdir, platform } from 'node:os';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const outDir = join(__dirname, '../src/assets');
+const outDir = join(__dirname, '../icons');
 mkdirSync(outDir, { recursive: true });
 
 const SIZES = [16, 48, 128];
@@ -105,4 +105,4 @@ for (const size of SIZES) {
   }
 }
 
-console.log('Color emoji icons written to src/assets (📟)');
+console.log('Color emoji icons written to icons/ (📟)');

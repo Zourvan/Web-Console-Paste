@@ -10,16 +10,16 @@ export default defineManifest({
     'Advanced text injection and console typing for web consoles, editors, and vSphere WebMKS.',
   version,
   icons: {
-    '16': 'src/assets/icon-16.png',
-    '48': 'src/assets/icon-48.png',
-    '128': 'src/assets/icon-128.png',
+    '16': 'icons/icon-16.png',
+    '48': 'icons/icon-48.png',
+    '128': 'icons/icon-128.png',
   },
   action: {
     default_title: '📟 Web Console Paste',
     default_icon: {
-      '16': 'src/assets/icon-16.png',
-      '48': 'src/assets/icon-48.png',
-      '128': 'src/assets/icon-128.png',
+      '16': 'icons/icon-16.png',
+      '48': 'icons/icon-48.png',
+      '128': 'icons/icon-128.png',
     },
   },
   side_panel: {
