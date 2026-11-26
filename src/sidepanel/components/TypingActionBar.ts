@@ -9,18 +9,22 @@ export interface ActionHandlers {
   onResume: () => void;
   onStop: () => void;
   onLayoutChange: (layout: KeyboardLayoutId) => void;
+  onSendOnEnterChange: (enabled: boolean) => void;
 }
 
 export class TypingActionBar {
   private state: TypingSessionState = 'idle';
   private layout: KeyboardLayoutId;
+  private sendOnEnter: boolean;
 
   constructor(
     private host: HTMLElement,
     layout: KeyboardLayoutId,
+    sendOnEnter: boolean,
     private handlers: ActionHandlers,
   ) {
     this.layout = layout;
+    this.sendOnEnter = sendOnEnter;
     this.render();
   }
 
@@ -31,6 +35,11 @@ export class TypingActionBar {
 
   setLayout(layout: KeyboardLayoutId): void {
     this.layout = layout;
+    this.render();
+  }
+
+  setSendOnEnter(enabled: boolean): void {
+    this.sendOnEnter = enabled;
     this.render();
   }
 
@@ -49,6 +58,13 @@ export class TypingActionBar {
           ).join('')}
         </select>
       </label>
+      <div class="setting-row" title="${t('controls.sendOnEnterHint')}">
+        <div class="label"><strong>${t('controls.sendOnEnter')}</strong></div>
+        <label class="toggle">
+          <input id="sendOnEnter" type="checkbox" ${this.sendOnEnter ? 'checked' : ''}/>
+          <span></span>
+        </label>
+      </div>
       <div class="action-bar">
         <button class="btn btn-primary" id="btnStart" type="button" ${running ? 'disabled' : ''}>
           ${startIcon} ${startLabel}
@@ -70,6 +86,9 @@ export class TypingActionBar {
     this.host.querySelector('#btnStop')?.addEventListener('click', () => this.handlers.onStop());
     this.host.querySelector('#layoutSelect')?.addEventListener('change', (e) => {
       this.handlers.onLayoutChange((e.target as HTMLSelectElement).value as KeyboardLayoutId);
+    });
+    this.host.querySelector('#sendOnEnter')?.addEventListener('change', (e) => {
+      this.handlers.onSendOnEnterChange((e.target as HTMLInputElement).checked);
     });
   }
 }

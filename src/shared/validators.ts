@@ -33,6 +33,7 @@ export function createDefaultSettings(): AppSettings {
       sendLineBreakWithoutEnter: false,
     },
     keyboardLayout: 'us',
+    sendOnEnter: true,
     pauseOnTabSwitch: true,
     pauseOnFocusLoss: true,
     theme: 'dark',
@@ -63,6 +64,8 @@ export function sanitizeSettings(input: Partial<AppSettings> | null | undefined)
     keyboardLayout: isKeyboardLayout(input.keyboardLayout)
       ? (input.keyboardLayout as AppSettings['keyboardLayout'])
       : defaults.keyboardLayout,
+    sendOnEnter:
+      typeof input.sendOnEnter === 'boolean' ? input.sendOnEnter : defaults.sendOnEnter,
     allowedWebsites: Array.isArray(input.allowedWebsites)
       ? input.allowedWebsites.filter((s) => typeof s === 'string')
       : defaults.allowedWebsites,

@@ -1,4 +1,5 @@
 import type { CapabilityReport } from '@/shared/types';
+import { dialog } from './AppDialog';
 import { t } from '../i18n';
 import { icon } from '../icons';
 
@@ -112,13 +113,13 @@ export class KeyboardShortcuts {
     `;
 
     this.root.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((btn) => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', async () => {
         const action = btn.dataset.action as ShortcutAction;
         const def = SHORTCUTS.find((s) => s.id === action);
         if (def?.needsConfirm) {
           const msg =
             action === 'cad' ? t('shortcuts.confirmCad') : t('shortcuts.confirmInterrupt');
-          if (!confirm(msg)) return;
+          if (!(await dialog.confirm(msg))) return;
         }
         this.onAction(action);
       });

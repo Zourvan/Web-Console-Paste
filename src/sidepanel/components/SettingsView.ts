@@ -1,5 +1,6 @@
 import type { AppSettings } from '@/shared/types';
 import { SPEED_PRESETS, type SpeedPresetId } from '@/shared/constants';
+import { dialog } from './AppDialog';
 import { icon } from '../icons';
 import { t } from '../i18n';
 
@@ -86,16 +87,22 @@ export class SettingsView {
     bindNum(this.host, 'setCmdDelay', (n) => this.save({ script: { ...this.settings.script, delayBetweenCommandsMs: n } }));
     bindNum(this.host, 'setScriptLineDelay', (n) => this.save({ script: { ...this.settings.script, delayBetweenLinesMs: n } }));
 
-    bindToggle(this.host, 'setScriptEnabled', (v) => {
+    bindToggle(this.host, 'setScriptEnabled', async (v) => {
       if (v && this.settings.script.sendEnterAfterEachLine) {
-        if (!confirm(t('script.confirmEnable'))) return;
+        if (!(await dialog.confirm(t('script.confirmEnable')))) {
+          this.render();
+          return;
+        }
       }
       this.save({ script: { ...this.settings.script, enabled: v } });
       this.render();
     });
-    bindToggle(this.host, 'setAutoEnter', (v) => {
+    bindToggle(this.host, 'setAutoEnter', async (v) => {
       if (v) {
-        if (!confirm(t('script.confirmEnable'))) return;
+        if (!(await dialog.confirm(t('script.confirmEnable')))) {
+          this.render();
+          return;
+        }
       }
       this.save({ script: { ...this.settings.script, sendEnterAfterEachLine: v } });
       this.render();
@@ -129,6 +136,12 @@ function bindNum(host: HTMLElement, id: string, fn: (n: number) => void): void {
   host.querySelector(`#${id}`)?.addEventListener('change', (e) => fn(Number((e.target as HTMLInputElement).value)));
 }
 
-function bindToggle(host: HTMLElement, id: string, fn: (v: boolean) => void): void {
-  host.querySelector(`#${id}`)?.addEventListener('change', (e) => fn((e.target as HTMLInputElement).checked));
+function bindToggle(
+  host: HTMLElement,
+  id: string,
+  fn: (v: boolean) => void | Promise<void>,
+): void {
+  host.querySelector(`#${id}`)?.addEventListener('change', (e) => {
+    void fn((e.target as HTMLInputElement).checked);
+  });
 }

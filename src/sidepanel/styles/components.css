@@ -404,6 +404,42 @@
   inset-inline-end: 0.55rem;
 }
 
+.app-dialog {
+  z-index: 70;
+}
+
+.app-dialog-card {
+  width: min(340px, 100%);
+}
+
+.app-dialog-prompt {
+  margin: 0 0 1rem;
+}
+
+.app-dialog-input {
+  width: 100%;
+  box-sizing: border-box;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-primary);
+  color: var(--text-primary);
+  border-radius: var(--radius-md);
+  padding: 0.5rem 0.65rem;
+  font: 12px var(--mono, var(--sans));
+}
+
+.app-dialog-input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.app-dialog-actions {
+  margin-top: 0.15rem;
+}
+
+.app-dialog-actions .btn {
+  min-width: 4.5rem;
+}
+
 /* Toast */
 .toast {
   position: fixed;

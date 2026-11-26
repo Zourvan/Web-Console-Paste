@@ -1,5 +1,6 @@
 import { SNIPPET_CATEGORIES, type SnippetCategory } from '@/shared/constants';
 import type { Snippet } from '@/shared/types';
+import { dialog } from './AppDialog';
 import { t } from '../i18n';
 
 export class SnippetManager {
@@ -69,13 +70,15 @@ export class SnippetManager {
       this.render();
     });
 
-    this.root.querySelector('#snipSave')?.addEventListener('click', () => {
-      const title = prompt('Snippet title');
+    this.root.querySelector('#snipSave')?.addEventListener('click', async () => {
+      const title = await dialog.prompt(t('snippets.titlePrompt'));
       if (!title) return;
-      const content = prompt('Snippet content');
+      const content = await dialog.prompt(t('snippets.contentPrompt'));
       if (content == null) return;
-      const category = (prompt(`Category (${SNIPPET_CATEGORIES.join(', ')})`, 'Custom') ||
-        'Custom') as SnippetCategory;
+      const category = ((await dialog.prompt(
+        `${t('snippets.categoryPrompt')} (${SNIPPET_CATEGORIES.join(', ')})`,
+        'Custom',
+      )) || 'Custom') as SnippetCategory;
       this.snippets.push({
         id: crypto.randomUUID(),
         title,
@@ -141,7 +144,7 @@ export class SnippetManager {
         }));
         this.persist();
       } catch {
-        alert('Invalid snippet JSON');
+        void dialog.alert(t('snippets.invalidJson'));
       }
       file.value = '';
     });

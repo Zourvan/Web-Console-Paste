@@ -47,6 +47,7 @@ export interface AppSettings {
   speed: SpeedSettings;
   script: ScriptModeSettings;
   keyboardLayout: KeyboardLayoutId;
+  sendOnEnter: boolean;
   pauseOnTabSwitch: boolean;
   pauseOnFocusLoss: boolean;
   theme: ThemeId;

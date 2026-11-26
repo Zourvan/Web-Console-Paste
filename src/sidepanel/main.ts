@@ -17,6 +17,7 @@ import { SnippetManager } from './components/SnippetManager';
 import { SpeedSelector } from './components/SpeedSelector';
 import { TargetStatus } from './components/TargetStatus';
 import { TypingActionBar } from './components/TypingActionBar';
+import { dialog } from './components/AppDialog';
 import { icon } from './icons';
 import { applyTranslations, setLanguage, t } from './i18n';
 import { recognizeImage } from './ocr';
@@ -165,7 +166,12 @@ async function main(): Promise<void> {
       editor.setSyntax(trimmed.startsWith('{') || trimmed.startsWith('[') ? 'json' : 'plain');
     },
     t('editor.placeholder'),
+    () => {
+      if (session.state === 'running' || session.state === 'paused') return;
+      void startTyping({ sendEnter: true });
+    },
   );
+  editor.setSendOnEnter(settings.sendOnEnter);
 
   const speed = new SpeedSelector(
     document.getElementById('speedBar')!,
@@ -200,6 +206,7 @@ async function main(): Promise<void> {
   const actions = new TypingActionBar(
     document.getElementById('controlsSection')!,
     settings.keyboardLayout,
+    settings.sendOnEnter,
     {
       onStart: () => void startTyping({ sendEnter: true }),
       onPause: () => void send('PAUSE_TYPING'),
@@ -207,6 +214,11 @@ async function main(): Promise<void> {
       onStop: () => void send('STOP_TYPING'),
       onLayoutChange: (layout) => {
         settings.keyboardLayout = layout;
+        void send('SAVE_SETTINGS', settings);
+      },
+      onSendOnEnterChange: (enabled) => {
+        settings.sendOnEnter = enabled;
+        editor.setSendOnEnter(enabled);
         void send('SAVE_SETTINGS', settings);
       },
     },
@@ -273,7 +285,9 @@ async function main(): Promise<void> {
       toast((await copyText(sel)) ? 'Copied' : 'Clipboard failed', 'success');
     },
     onCopyLastN: async () => {
-      const n = Number(prompt('N lines', '50') || '50');
+      const raw = await dialog.prompt(t('output.copyLastNPrompt'), '50');
+      if (raw == null) return;
+      const n = Number(raw || '50');
       const lines = output.getText().split(/\r\n|\r|\n/);
       toast(
         (await copyText(lines.slice(Math.max(0, lines.length - n)).join('\n'))) ? 'Copied' : 'Failed',
@@ -340,8 +354,8 @@ async function main(): Promise<void> {
       toast((await copyText(editor.getValue())) ? 'Copied' : 'Clipboard failed', 'success');
     },
     selectAll: () => editor.selectAll(),
-    clear: () => {
-      if (confirm(t('confirm.clearEditor'))) editor.clear();
+    clear: async () => {
+      if (await dialog.confirm(t('confirm.clearEditor'))) editor.clear();
     },
     importFile: () => (document.getElementById('fileImport') as HTMLInputElement).click(),
   };
